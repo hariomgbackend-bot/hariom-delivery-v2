@@ -202,6 +202,55 @@
     }
     .filter-count:not(:empty) { display: inline-flex; }
 
+    /* ════ VIEW TABS ════ */
+    .svc-tabs {
+      display: flex; gap: 6px; padding: 4px; margin-bottom: 16px;
+      background: var(--surface-container-low);
+      border: 1px solid var(--border); border-radius: 14px;
+    }
+    .svc-tab {
+      flex: 1; padding: 11px 10px; border: none; border-radius: 10px;
+      background: transparent; color: var(--on-surface-variant);
+      font-family: 'Inter', sans-serif; font-size: 12px; font-weight: 700;
+      cursor: pointer; white-space: nowrap; transition: all 0.15s;
+    }
+    .svc-tab:hover { color: var(--tertiary); }
+    .svc-tab.active {
+      background: linear-gradient(135deg, var(--tertiary-container), var(--tertiary));
+      color: #002113;
+    }
+
+    /* ════ STOCK COMPLAINTS (by brand) ════ */
+    .sc-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .sc-chip {
+      padding: 5px 12px; border: 1px solid var(--border); border-radius: 20px;
+      background: var(--surface-container-low); color: var(--on-surface-variant);
+      font-family: 'Inter', sans-serif; font-size: 11px; font-weight: 600;
+      cursor: pointer; transition: all 0.15s; white-space: nowrap;
+    }
+    .sc-chip:hover { border-color: rgba(78,222,163,0.4); color: var(--tertiary); }
+    .sc-chip.active { background: rgba(78,222,163,0.14); border-color: rgba(78,222,163,0.45); color: var(--tertiary); }
+    .sc-group { margin-bottom: 18px; }
+    .sc-group-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 7px 2px; margin-bottom: 8px; border-bottom: 1px solid var(--border);
+    }
+    .sc-group-brand { font-size: 13px; font-weight: 800; letter-spacing: 0.5px; color: var(--tertiary); }
+    .sc-group-count { font-size: 11px; font-weight: 700; color: var(--on-surface-variant); }
+    .sc-row {
+      display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px;
+      border-radius: 12px; background: var(--surface-container-low);
+      border: 1px solid var(--border); margin-bottom: 6px; cursor: pointer; transition: background 0.15s;
+    }
+    .sc-row:hover { background: var(--surface-container); }
+    .sc-row-main { flex: 1; min-width: 0; }
+    .sc-row-title {
+      font-size: 13px; font-weight: 700; color: var(--on-surface);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .sc-row-meta { font-size: 11px; color: var(--on-surface-variant); margin-top: 2px; }
+    .sc-empty { padding: 28px 12px; text-align: center; font-size: 13px; color: var(--on-surface-variant); }
+
     /* ════ SEARCH ════ */
     .search-input {
       width: 100%; height: 44px; padding: 0 16px 0 42px;
@@ -589,6 +638,13 @@
       </div>
     </div>
 
+    <!-- VIEW TABS -->
+    <div class="svc-tabs" role="tablist" aria-label="Service panel views">
+      <button type="button" id="svcTabTickets" class="svc-tab active" role="tab" aria-selected="true" onclick="svcShowTab('tickets')">🔧 Service Tickets</button>
+      <button type="button" id="svcTabStock" class="svc-tab" role="tab" aria-selected="false" onclick="svcShowTab('stock')">📦 Stock Complaints <span id="svcStockTabCount"></span></button>
+    </div>
+
+    <div id="svcPanelTickets">
     <!-- SEARCH CARD -->
     <div class="card">
       <div class="card-header">
@@ -627,7 +683,6 @@
         <button class="filter-btn" data-filter="logged"      onclick="setFilter('logged',this)">Logged <span class="filter-count" id="fc-logged"></span></button>
         <button class="filter-btn" data-filter="installation" onclick="setFilter('installation',this)">Demo-Installation <span class="filter-count" id="fc-installation"></span></button>
         <button class="filter-btn" data-filter="complaint"   onclick="setFilter('complaint',this)">Complaints <span class="filter-count" id="fc-complaint"></span></button>
-        <button class="filter-btn" data-filter="instock"     onclick="setFilter('instock',this)">📦 In Stock <span class="filter-count" id="fc-instock"></span></button>
         <select id="ticketStoreFilter" onchange="onTicketStoreFilter()" style="margin-left:6px;padding:4px 8px;border:1px solid var(--border);border-radius:8px;font-size:11px;background:var(--surface-container-high);color:var(--on-surface);outline:none;font-weight:600;cursor:pointer;">
           <option value="all">All Stores</option>
         </select>
@@ -662,6 +717,33 @@
       <!-- Pagination -->
       <div class="pagination" id="ticketPagination"></div>
     </div>
+
+    </div><!-- /svcPanelTickets -->
+
+    <div id="svcPanelStock" style="display:none;">
+
+    <!-- STOCK COMPLAINTS — ALL BRANDS -->
+    <div class="card" id="stockComplaintsCard">
+      <div class="card-header">
+        <div class="card-title">📦 Stock Complaints <span id="scTotalBadge" style="font-size:11px;font-weight:600;color:var(--on-surface-variant);"></span></div>
+        <button class="btn btn-gray btn-sm" onclick="loadStockComplaints(true)">↻ Refresh</button>
+      </div>
+
+      <div class="sc-chips" id="scBrandChips"></div>
+
+      <div class="filter-bar">
+        <button class="filter-btn active" id="scStat-all" onclick="scSetStatus('all',this)">All <span class="filter-count" id="scStatAllCount"></span></button>
+        <button class="filter-btn" id="scStat-open" onclick="scSetStatus('open',this)">Open <span class="filter-count" id="scStatOpenCount"></span></button>
+        <button class="filter-btn" id="scStat-logged" onclick="scSetStatus('logged',this)">Logged <span class="filter-count" id="scStatLoggedCount"></span></button>
+        <button class="filter-btn" id="scStat-resolved" onclick="scSetStatus('resolved',this)">Resolved <span class="filter-count" id="scStatResolvedCount"></span></button>
+      </div>
+
+      <input class="search-input" id="scSearch" placeholder="Search product, brand, customer, ticket #…" oninput="scRender()" style="margin-bottom:14px;">
+
+      <div id="scList"><div class="sc-empty">Loading stock complaints…</div></div>
+    </div>
+
+    </div><!-- /svcPanelStock -->
 
   </div><!-- /container -->
 </div><!-- /appShell -->
@@ -950,6 +1032,10 @@ const PAGE_SIZE   = 15;
 let _svcMessaging = null;
 let _pushDeferred = false;
 let svcTallyNames = [];
+let stockComplaints = [];
+let stockLoaded = false;
+let scBrand = "all";
+let scStatus = "all";
 
 function getToken() { return serviceToken || localStorage.getItem("serviceToken"); }
 function isExpired(token) {
@@ -1061,6 +1147,7 @@ function showApp() {
 async function loadAll() {
   await loadTickets(); // deliveries loaded lazily when needed
   loadTicketBrands();  // populate brand filter dropdown (non-blocking)
+  loadStockComplaints(); // all-brands stock complaints card (non-blocking)
 }
 
 function getTicketScope() {
@@ -1084,10 +1171,14 @@ async function loadTickets(showSkeleton = true) {
     const res   = await authFetch(`${BASE_URL}/service/tickets?pageSize=${pageSize}`);
     const body  = await res.json();
     allTickets  = body.data || body;
+    // Keep stock complaints merged so the detail popup can resolve rows that
+    // are outside the newest-N window.
+    stockComplaints.forEach(t => { if (!allTickets.some(x => x.id === t.id)) allTickets.push(t); });
     totalTickets = body.total || allTickets.length;
     currentPage = 1;
     updateStats();
     renderTickets();
+    if (stockLoaded) loadStockComplaints(true);
     window.scrollTo(0, _sy);
   } catch (e) {
     console.error("loadTickets:", e.message);
@@ -1095,6 +1186,131 @@ async function loadTickets(showSkeleton = true) {
       Failed to load tickets — <button onclick="loadTickets()" style="color:var(--primary);background:none;border:none;cursor:pointer;font-weight:700;">Retry</button>
     </td></tr>`;
   }
+}
+
+/* ── VIEW TABS ── */
+function svcShowTab(which) {
+  const isStock = which === "stock";
+  const ticketsPanel = document.getElementById("svcPanelTickets");
+  const stockPanel   = document.getElementById("svcPanelStock");
+  if (ticketsPanel) ticketsPanel.style.display = isStock ? "none" : "";
+  if (stockPanel)   stockPanel.style.display   = isStock ? "" : "none";
+  const tTab = document.getElementById("svcTabTickets");
+  const sTab = document.getElementById("svcTabStock");
+  if (tTab) { tTab.classList.toggle("active", !isStock); tTab.setAttribute("aria-selected", String(!isStock)); }
+  if (sTab) { sTab.classList.toggle("active", isStock); sTab.setAttribute("aria-selected", String(isStock)); }
+  if (isStock) loadStockComplaints();
+  window.scrollTo(0, 0);
+}
+
+/* ── STOCK COMPLAINTS — ALL BRANDS (grouped by brand) ── */
+async function loadStockComplaints(force) {
+  const list = document.getElementById("scList");
+  if (!list) return;
+  if (stockLoaded && !force) { scRender(); return; }
+  list.innerHTML = `<div class="sc-empty">Loading stock complaints…</div>`;
+  try {
+    const res = await authFetch(`${BASE_URL}/service/stock-complaints`);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const body = await res.json();
+    stockComplaints = Array.isArray(body) ? body : (body.data || []);
+    stockComplaints.forEach(t => { if (!allTickets.some(x => x.id === t.id)) allTickets.push(t); });
+    stockLoaded = true;
+    scRender();
+  } catch (e) {
+    console.error("loadStockComplaints:", e.message);
+    list.innerHTML = `<div class="sc-empty" style="color:var(--error);">Could not load stock complaints — <button onclick="loadStockComplaints(true)" style="color:var(--primary);background:none;border:none;cursor:pointer;font-weight:700;">Retry</button></div>`;
+  }
+}
+
+function scStatusOf(t) {
+  if (t.status === "resolved" || t.status === "closed") return "resolved";
+  if (t.status === "logged") return "logged";
+  return "open";
+}
+function scBrandOf(t) { return String(ticketBrandName(t) || "UNASSIGNED").toUpperCase(); }
+function scBrandSort(a, b) {
+  if (a === "UNASSIGNED") return 1;
+  if (b === "UNASSIGNED") return -1;
+  return a.localeCompare(b);
+}
+function scSetBrand(b) { scBrand = b; scRender(); }
+function scSetStatus(s) { scStatus = s; scRender(); }
+function scSetText(id, v) { const el = document.getElementById(id); if (el) el.textContent = v || ""; }
+
+function scRender() {
+  const list = document.getElementById("scList");
+  if (!list) return;
+
+  const counts = { open: 0, logged: 0, resolved: 0 };
+  stockComplaints.forEach(t => counts[scStatusOf(t)]++);
+  scSetText("scStatAllCount", stockComplaints.length);
+  scSetText("scStatOpenCount", counts.open);
+  scSetText("scStatLoggedCount", counts.logged);
+  scSetText("scStatResolvedCount", counts.resolved);
+  ["all", "open", "logged", "resolved"].forEach(k => {
+    const b = document.getElementById("scStat-" + k);
+    if (b) b.classList.toggle("active", k === scStatus);
+  });
+
+  const brandCounts = stockComplaints.reduce((m, t) => {
+    const b = scBrandOf(t); m[b] = (m[b] || 0) + 1; return m;
+  }, {});
+  const brands = Object.keys(brandCounts).sort(scBrandSort);
+  const badge = document.getElementById("scTotalBadge");
+  if (badge) badge.textContent = `· ${stockComplaints.length} across ${brands.length} brands`;
+  const tabCount = document.getElementById("svcStockTabCount");
+  if (tabCount) tabCount.textContent = stockComplaints.length ? `(${stockComplaints.length})` : "";
+
+  const chips = document.getElementById("scBrandChips");
+  if (chips) {
+    chips.innerHTML =
+      `<button class="sc-chip${scBrand === "all" ? " active" : ""}" data-brand="all">All brands (${stockComplaints.length})</button>` +
+      brands.map(b => `<button class="sc-chip${scBrand === b ? " active" : ""}" data-brand="${esc(b)}">${esc(b)} (${brandCounts[b]})</button>`).join("");
+    chips.querySelectorAll(".sc-chip").forEach(btn => { btn.onclick = () => scSetBrand(btn.dataset.brand); });
+  }
+
+  const q = (document.getElementById("scSearch")?.value || "").trim().toLowerCase();
+  let rows = stockComplaints.slice();
+  if (scBrand !== "all") rows = rows.filter(t => scBrandOf(t) === scBrand);
+  if (scStatus !== "all") rows = rows.filter(t => scStatusOf(t) === scStatus);
+  if (q) {
+    rows = rows.filter(t => [t.product_name, t.customer_name, t.serial_number, t.brand_tracking_number,
+      ticketBrandName(t), storeDisplayName(t.storeId)].filter(Boolean).join(" ").toLowerCase().includes(q));
+  }
+
+  if (!rows.length) {
+    list.innerHTML = `<div class="sc-empty">No stock complaints${scBrand !== "all" ? " for " + esc(scBrand) : ""}${scStatus !== "all" ? " (" + esc(scStatus) + ")" : ""}.</div>`;
+    return;
+  }
+
+  const groups = {};
+  rows.forEach(t => { const b = scBrandOf(t); (groups[b] = groups[b] || []).push(t); });
+  const ms = t => ((t.created_at?.seconds ?? t.created_at?._seconds ?? 0) * 1000);
+  const badgeCls = st => st === "resolved" ? "resolved" : st === "logged" ? "logged" : "new";
+
+  list.innerHTML = Object.keys(groups).sort(scBrandSort).map(b => {
+    const items = groups[b].sort((x, y) => ms(y) - ms(x));
+    return `<div class="sc-group">
+      <div class="sc-group-head">
+        <span class="sc-group-brand">🏷 ${esc(b)}</span>
+        <span class="sc-group-count">${items.length} complaint${items.length === 1 ? "" : "s"}</span>
+      </div>
+      ${items.map(t => {
+        const st = scStatusOf(t);
+        const meta = [t.customer_name, storeDisplayName(t.storeId),
+          t.brand_tracking_number ? "Ticket # " + t.brand_tracking_number : "",
+          fmtDate(t.created_at)].filter(Boolean).map(esc).join(" · ");
+        return `<div class="sc-row" onclick="openTicketDetail('${t.id}')">
+          <div class="sc-row-main">
+            <div class="sc-row-title">${esc(t.product_name) || "Stock complaint"}</div>
+            <div class="sc-row-meta">${meta}</div>
+          </div>
+          <span class="badge badge-${badgeCls(st)}">${st}</span>
+        </div>`;
+      }).join("")}
+    </div>`;
+  }).join("");
 }
 
 // ── SSE — instant refresh on ticket changes, 5 min fallback ──
@@ -1166,9 +1382,8 @@ function updateStats() {
   allTickets.forEach(t => {
     counts[t.status === "open" ? "new" : t.status] = (counts[t.status === "open" ? "new" : t.status] || 0) + 1;
     counts[t.type]   = (counts[t.type]   || 0) + 1;
-    if (t.in_stock) counts.instock = (counts.instock || 0) + 1;
   });
-    ["all","new","logged","installation","complaint","instock"].forEach(k => {
+    ["all","new","logged","installation","complaint"].forEach(k => {
       const el = document.getElementById("fc-" + k);
       if (el) el.textContent = counts[k] || "";
     });
@@ -1245,8 +1460,6 @@ function getFilteredTickets() {
     return filtered.filter(t => t.status === "new" || t.status === "open");
   if (currentFilter === "logged")
     return filtered.filter(t => t.status === "logged");
-  if (currentFilter === "instock")
-    return filtered.filter(t => t.in_stock === true);
   if (["installation","complaint"].includes(currentFilter))
     return filtered.filter(t => t.type === currentFilter);
   return filtered;

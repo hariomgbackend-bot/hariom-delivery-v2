@@ -6686,20 +6686,27 @@ function computeSearchTokens(ticket) {
 
 app.get("/service/tickets", authenticate, authorize(["admin", "accountant", "service", "staff"]), async (req, res) => {
   try {
-    const cacheKey = `${req.user.role}_${req.user.storeId || ''}_${req.user.brand || ''}_${req.query.brand || ''}_${req.query.days || ''}_${req.query.status || ''}_${req.query.type || ''}_${req.query.in_stock || ''}_${req.query.page || ''}_${req.query.pageSize || ''}`;
+    const cacheKey = `${req.user.role}_${req.user.storeId || ''}_${req.user.brand || ''}_${req.query.store || ''}_${req.query.brand || ''}_${req.query.days || ''}_${req.query.status || ''}_${req.query.type || ''}_${req.query.in_stock || ''}_${req.query.page || ''}_${req.query.pageSize || ''}`;
     const existing = serviceTicketsCaches[cacheKey];
     if (existing && Date.now() < existing.expiry) {
       return res.json(existing.data);
     }
     const ticketConstraints = [];
     if (req.user.role !== "service") {
+      // A brand promoter's "all stores" view stays brand-scoped (the brand
+      // constraint below is always applied). Staff without a brand may not
+      // widen their view to every store.
+      if (req.user.role === "staff" && !req.user.brand && req.query.store === "all") {
+        req.query.store = "own";
+      }
       addStoreFilter(ticketConstraints, req.user, undefined, req);
     }
     if (req.query.status) ticketConstraints.push(where("status", "==", req.query.status));
     if (req.query.type)   ticketConstraints.push(where("type", "==", req.query.type));
     if (req.query.brand)  ticketConstraints.push(where("brand", "==", String(req.query.brand).toUpperCase()));
-    // Promoters see only their own brand's tickets; the store filter above
-    // already scopes them to their store.
+    // Promoters are always restricted to their own brand. The store filter
+    // above limits normal tickets to their store, while stock complaints can
+    // explicitly use store=all for the cross-store follow-up queue.
     if (req.user.role === "staff" && req.user.brand) {
       ticketConstraints.push(where("brand", "==", String(req.user.brand).toUpperCase()));
     }
@@ -6775,18 +6782,41 @@ app.get("/service/tickets", authenticate, authorize(["admin", "accountant", "ser
   }
 });
 
+/* All stock complaints, every brand — used by the service panel's
+   "Stock Complaints" section. Single equality on in_stock (no orderBy) so it
+   uses the automatic index; sorted in memory. */
+app.get("/service/stock-complaints", authenticate, authorize(["admin", "accountant", "service"]), async (req, res) => {
+  try {
+    const snap = await getDocs(query(
+      collection(db, "service_tickets"),
+      where("in_stock", "==", true),
+      limit(2000)
+    ));
+    const tickets = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const ms = t => (t.created_at?.seconds ?? t.created_at?._seconds ?? 0) * 1000;
+    tickets.sort((a, b) => ms(b) - ms(a));
+    res.json({ data: tickets, total: tickets.length });
+  } catch (err) {
+    console.error("/service/stock-complaints error:", err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Complaints raised against the stores themselves (customer name is the
 // store: "Hariom Electronics - Alandi" / "... - Dhanore", plain
 // "Hari Om Electronics" / "Alandi" / "Dhanore", or "Stock Complaint")
 // are stock complaints — the unit sits in the shop, not at a customer's
 // home. Auto-flag them.
+// Type is only trusted for location-only signals. An explicit store/stock
+// marker ("Hari Om Electronics", "STOCK", "Stock complaint") means a stock
+// issue even if someone mistakenly filed it as a demo-installation.
 function isStockComplaint(type, customerName) {
-  if (type !== "complaint") return false;
   const n = String(customerName || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  return n.includes("hariomelectronics") ||
-         n.includes("alandi") ||
-         n.includes("dhanore") ||
-         n.includes("stockcomplaint");
+  if (!n) return false;
+  if (n.includes("hariom") && n.includes("electron")) return true;
+  if (n.includes("stockcomplain") || n === "stock") return true;
+  return type === "complaint" &&
+         (n.includes("alandi") || n.includes("dhanore"));
 }
 
 // Word-boundary brand match: "REF HAIER HRF-618SS" matches "HAIER", but a
@@ -6917,10 +6947,14 @@ app.post("/service/ticket", authenticate, authorize(["admin", "accountant", "sta
     // An explicitly checked "In Stock" box also stays true.
     const effectiveInStock = in_stock === true || isStockComplaint(type, customer_name);
 
-    // Extract the brand (word-boundary match against the brands master).
-    // Falls back to the raiser's brand when the product name doesn't name one.
-    const brand = (await extractTicketBrand(product_name)) ||
-                  (req.user.brand ? String(req.user.brand).toUpperCase() : null);
+    // Brand resolution for a stock complaint: the brand picked in the form
+    // wins (that is the promoter who must follow it up), then a brand named
+    // in the product, then the raiser's own brand.
+    const requestedBrand = String(req.body.brand || "").trim().toUpperCase();
+    const brand = effectiveInStock && requestedBrand
+      ? requestedBrand
+      : ((await extractTicketBrand(product_name)) ||
+         (req.user.brand ? String(req.user.brand).toUpperCase() : null));
 
     const newTicket = {
       storeId:          req.body.storeId || req.user.storeId || "",
@@ -6955,7 +6989,7 @@ app.post("/service/ticket", authenticate, authorize(["admin", "accountant", "sta
     const docRef = await addDoc(collection(db, "service_tickets"), newTicket);
     linkTicketToClaim(claim, docRef.id);
 
-    res.json({ success: true, id: docRef.id });
+    res.json({ success: true, id: docRef.id, brand, in_stock: effectiveInStock });
     broadcastRefresh({ type: "ticket" });
     invalidateServiceTicketsCache();
 
@@ -6983,21 +7017,31 @@ app.put("/service/ticket/:id", authenticate, authorize(["admin", "service", "acc
     if (!snap.exists()) return res.status(404).json({ error: "Ticket not found" });
     const existing = snap.data();
 
-    // Staff (promoters) can only log tickets belonging to their brand + store,
-    // and only the log action itself — no other fields.
+    // Staff (promoters) manage their brand's STOCK complaints across stores
+    // (log ticket no. / resolve / edit details / notes). For any other ticket
+    // they may only log the brand tracking number on their own store's rows.
     const isStaff = req.user.role === "staff";
+    const staffBrandMatches = !req.user.brand || !existing.brand ||
+      String(existing.brand).toUpperCase() === String(req.user.brand).toUpperCase();
+    const staffManagesStock = isStaff && existing.in_stock === true &&
+      !!req.user.brand && staffBrandMatches;
     if (isStaff) {
-      if (req.user.storeId && existing.storeId && existing.storeId !== req.user.storeId) {
-        return res.status(403).json({ error: "Ticket belongs to another store" });
-      }
-      if (req.user.brand && existing.brand &&
-          String(existing.brand).toUpperCase() !== String(req.user.brand).toUpperCase()) {
+      if (!staffBrandMatches) {
         return res.status(403).json({ error: "Ticket belongs to another brand" });
       }
-      if (req.body.status !== undefined && req.body.status !== "logged") {
-        return res.status(403).json({ error: "Staff can only mark a ticket as logged" });
+      if (!staffManagesStock &&
+          req.user.storeId && existing.storeId && existing.storeId !== req.user.storeId) {
+        return res.status(403).json({ error: "Ticket belongs to another store" });
       }
-      if (!String(req.body.brand_tracking_number || "").trim()) {
+      if (req.body.status !== undefined &&
+          req.body.status !== "logged" &&
+          !(staffManagesStock && req.body.status === "resolved")) {
+        return res.status(403).json({ error: "Staff can only log or resolve a ticket" });
+      }
+      if (req.body.status === undefined && !staffManagesStock) {
+        return res.status(403).json({ error: "Staff can only log a ticket" });
+      }
+      if (req.body.status === "logged" && !String(req.body.brand_tracking_number || "").trim()) {
         return res.status(400).json({ error: "Ticket number required" });
       }
     }
@@ -7012,16 +7056,23 @@ app.put("/service/ticket/:id", authenticate, authorize(["admin", "service", "acc
     const updates = {};
     allowed.forEach(k => { if (req.body[k] !== undefined) updates[k] = req.body[k]; });
 
-    // Staff may not touch profile fields — strip everything but the log action.
+    // Staff field whitelist: stock complaints allow the follow-up fields,
+    // other tickets allow only the log action.
     if (isStaff) {
+      const staffFields = staffManagesStock
+        ? ["status", "brand_tracking_number", "description", "notes", "product_name", "serial_number"]
+        : ["status", "brand_tracking_number"];
       Object.keys(updates).forEach(k => {
-        if (k !== "status" && k !== "brand_tracking_number") delete updates[k];
+        if (!staffFields.includes(k)) delete updates[k];
       });
     }
 
     // Recompute brand whenever the product name changes (word-boundary match).
     if (!isStaff && req.body.product_name !== undefined) {
       updates.brand = await extractTicketBrand(req.body.product_name);
+    } else if (staffManagesStock && req.body.product_name !== undefined) {
+      const editedBrand = await extractTicketBrand(req.body.product_name);
+      if (editedBrand) updates.brand = editedBrand;
     }
 
     // ── Recompute _search if name/phone fields changed ──

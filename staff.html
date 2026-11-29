@@ -852,6 +852,7 @@
     }
     .rt-badge-new { background: #e8f5e9; color: #2e7d32; }
     .rt-badge-logged { background: #f5f5f5; color: #757575; }
+    .rt-badge-resolved { background: rgba(78,222,163,0.16); color: var(--tertiary); }
 
     /* ── BRAND TICKET LOG ROW ── */
     .bt-card { align-items: flex-start; }
@@ -868,6 +869,35 @@
     .bt-log-btn:disabled { opacity: 0.6; }
     .bt-track { font-size: 12px; margin-top: 4px; color: var(--on-surface-variant); }
     .bt-track b { color: var(--on-surface); font-family: var(--font-mono, monospace); }
+    .bt-filter-bar { display:flex;gap:6px;margin:0 0 8px; }
+    .bt-filter-btn {
+      padding:6px 10px;border:1px solid var(--border);border-radius:16px;
+      background:var(--surface-container-low);color:var(--on-surface-variant);
+      font:600 11px 'Inter',sans-serif;cursor:pointer;
+    }
+    .bt-filter-btn.active { background:rgba(78,222,163,0.14);border-color:rgba(78,222,163,0.4);color:var(--tertiary); }
+
+    /* ── SERVICE TICKET SUB-TABS ── */
+    .st-tabs {
+      display:flex; gap:6px; padding:4px; margin-bottom:16px;
+      background:var(--surface-container-low);
+      border:1px solid var(--border); border-radius:14px;
+    }
+    .st-tab {
+      flex:1; padding:10px 8px; border:none; border-radius:10px;
+      background:transparent; color:var(--on-surface-variant);
+      font:700 12px 'Inter',sans-serif; cursor:pointer; white-space:nowrap;
+      overflow:hidden; text-overflow:ellipsis; transition:background .15s, color .15s;
+    }
+    .st-tab.active { background:var(--primary-container); color:#fff; }
+    .stock-complaint-toggle {
+      display:flex;align-items:flex-start;gap:9px;padding:11px 12px;margin-bottom:10px;
+      border:1px solid rgba(78,222,163,0.22);border-radius:12px;
+      background:rgba(78,222,163,0.06);cursor:pointer;
+    }
+    .stock-complaint-toggle input { margin-top:3px; }
+    .stock-complaint-toggle strong { display:block;font-size:13px;color:var(--on-surface); }
+    .stock-complaint-toggle small { display:block;margin-top:3px;font-size:11px;line-height:1.45;color:var(--on-surface-variant); }
 
     /* ── PRICE GUIDE CARDS ── */
     .pg-card {
@@ -1280,7 +1310,7 @@
         <div class="home-card" onclick="switchTab('raiseTicket')">
           <div class="home-card-icon" style="background:rgba(255,180,171,0.12);">🔧</div>
           <div class="home-card-label">Raise Ticket</div>
-          <div class="home-card-count muted" id="hcRaiseTicket">by phone</div>
+          <div class="home-card-count muted" id="hcRaiseTicket">customer or stock</div>
         </div>
         <div class="home-card" onclick="switchTab('training')">
           <div class="home-card-icon" style="background:rgba(173,198,255,0.12);">📚</div>
@@ -1300,30 +1330,31 @@
       <button class="back-home-btn" onclick="switchTab('home');clearPhoneSearch()">
         <span class="material-symbols-outlined">arrow_back</span> Home
       </button>
-      <div class="page-title">🔧 Raise Service Ticket</div>
+      <div class="page-title" id="stPageTitle">🔧 Service Ticket</div>
 
+      <div class="st-tabs" role="tablist" aria-label="Service ticket sections">
+        <button type="button" id="stTabRaise" class="st-tab active" role="tab" aria-selected="true" onclick="stShowSub('raise')">Raise Service Ticket</button>
+        <button type="button" id="stTabStock" class="st-tab" role="tab" aria-selected="false" onclick="stShowSub('stock')">Stock Complaint <span id="stBrandLabel"></span></button>
+      </div>
+
+      <div id="stPanelRaise">
       <div class="search-wrap" style="margin-bottom:12px;">
         <input class="search-input" id="ptPhone" placeholder="Enter phone number to find customer…" maxlength="10" inputmode="numeric" style="padding-left:16px;" oninput="onPhoneTicketSearch(this.value)">
       </div>
 
-      <!-- In Stock toggle -->
-      <div class="form-field" style="margin-bottom:10px;">
-        <label style="display:flex;align-items:center;gap:8px;font-weight:600;">
-          <input type="checkbox" id="ptInStock" onchange="onPtInStockChange()">
-          📦 In Stock
-        </label>
-      </div>
+      <!-- Stock brand complaint: damaged/defective inventory, not a customer ticket -->
+      <label class="stock-complaint-toggle">
+        <input type="checkbox" id="ptInStock" onchange="onPtInStockChange()">
+        <span>
+          <strong>📦 Stock Brand Complaint</strong>
+          <small>For manufacturing-damaged or defective stock/inventory. Select the product brand; the staff assigned to that brand can log and follow up the complaint.</small>
+        </span>
+      </label>
       <div class="form-field" id="ptStoreWrap" style="display:none;margin-bottom:10px;">
         <label>Store</label>
         <select class="form-select" id="ptStore" onchange="onPtStoreChange()">
           <option value="">— Select store —</option>
         </select>
-      </div>
-
-      <!-- My brand tickets (server-scoped to this promoter's brand + store) -->
-      <div id="ptBrandTickets" style="display:none;">
-        <div id="ptBrandTicketsTitle" style="font-size:13px;font-weight:600;color:var(--on-surface-variant);margin:6px 0 8px;padding:0 2px;"></div>
-        <div id="ptBrandTicketsList"></div>
       </div>
 
       <!-- Recently raised tickets (24h) -->
@@ -1357,6 +1388,14 @@
             <option value="complaint" selected>Complaint</option>
             <option value="installation">Demo-Installation</option>
           </select>
+
+          <div id="ptStockBrandWrap" style="display:none;margin-bottom:12px;">
+            <label class="form-label" for="ptStockBrand">Brand for follow-up *</label>
+            <select class="form-select" id="ptStockBrand">
+              <option value="">— Select brand —</option>
+            </select>
+            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:5px;">The complaint will appear for staff assigned to this brand, across all stores.</div>
+          </div>
 
           <div id="ptCustomerSection">
           <label class="form-label">Customer Details</label>
@@ -1413,10 +1452,36 @@
 
           <div id="ptFormMsg" style="font-size:12px;font-weight:600;min-height:18px;margin-bottom:6px;text-align:center;"></div>
           <div class="form-row">
-            <button class="btn-full btn-full-primary" style="flex:1;padding:12px;font-size:14px;" onclick="submitPhoneTicket()">Submit Ticket</button>
+            <button class="btn-full btn-full-primary" id="ptSubmitTicketBtn" style="flex:1;padding:12px;font-size:14px;" onclick="submitPhoneTicket()">Submit Ticket</button>
             <button class="btn btn-gray" style="padding:0 20px;" onclick="clearPhoneSearch()">Clear</button>
           </div>
         </div>
+      </div>
+      </div><!-- /stPanelRaise -->
+
+      <!-- STOCK COMPLAINTS OF THIS STAFF'S BRAND -->
+      <div id="stPanelStock" style="display:none;">
+        <div class="page-title" id="bcTitle" style="font-size:17px;">📦 Stock Complaints</div>
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px;">
+          <div style="font-size:13px;color:var(--on-surface-variant);" id="bcSubtitle">
+            Manufacturing-damaged or defective stock of your brand, across all stores.
+          </div>
+          <button type="button" class="btn btn-gray" style="padding:5px 10px;font-size:11px;flex-shrink:0;" onclick="bcLoad()">↻ Refresh</button>
+        </div>
+
+        <div class="search-wrap" style="margin-bottom:12px;">
+          <input class="search-input" id="bcSearch" placeholder="Search product, store, ticket #…"
+            oninput="bcRender()" style="padding-left:16px;">
+        </div>
+
+        <div class="bt-filter-bar" style="flex-wrap:wrap;">
+          <button type="button" id="bcFilterAll" class="bt-filter-btn active" onclick="bcSetFilter('all')">All (<span id="bcCountAll">0</span>)</button>
+          <button type="button" id="bcFilterOpen" class="bt-filter-btn" onclick="bcSetFilter('open')">Open (<span id="bcCountOpen">0</span>)</button>
+          <button type="button" id="bcFilterLogged" class="bt-filter-btn" onclick="bcSetFilter('logged')">Logged (<span id="bcCountLogged">0</span>)</button>
+          <button type="button" id="bcFilterResolved" class="bt-filter-btn" onclick="bcSetFilter('resolved')">Resolved (<span id="bcCountResolved">0</span>)</button>
+        </div>
+
+        <div id="bcList"></div>
       </div>
     </div>
 
@@ -2348,6 +2413,32 @@
   </div>
 </div>
 
+<!-- ══ BRAND TICKET EDIT POPUP ══ -->
+<div class="popup" id="bcEditPopup">
+  <div class="popup-box" style="max-width:420px;">
+    <div style="padding:22px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+        <h3 style="font-size:19px;font-weight:900;color:var(--on-surface);margin:0;">Edit complaint</h3>
+        <button onclick="bcEditClose()" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--on-surface-variant);padding:0;line-height:1;">&times;</button>
+      </div>
+      <input type="hidden" id="bcEditId">
+      <label class="form-label">Product</label>
+      <input class="form-input" id="bcEditProduct" placeholder="Product name" style="margin-bottom:10px;">
+      <label class="form-label">Serial number</label>
+      <input class="form-input" id="bcEditSerial" placeholder="Serial number" style="margin-bottom:10px;">
+      <label class="form-label">Issue</label>
+      <input class="form-input" id="bcEditDesc" placeholder="What is wrong with the unit" style="margin-bottom:10px;">
+      <label class="form-label">Follow-up notes</label>
+      <textarea class="form-input" id="bcEditNotes" rows="3" placeholder="Calls made, brand response, expected replacement…" style="margin-bottom:14px;resize:vertical;"></textarea>
+      <div id="bcEditMsg" style="font-size:13px;font-weight:600;min-height:18px;margin-bottom:10px;text-align:center;"></div>
+      <div style="display:flex;gap:10px;">
+        <button class="btn btn-primary" id="bcEditSaveBtn" style="flex:1;" onclick="bcEditSave()">Save changes</button>
+        <button class="btn btn-gray" onclick="bcEditClose()">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ══ CALENDAR ADD LEAVE POPUP ══ -->
 <div class="popup" id="calLeavePopup">
   <div class="popup-box" style="max-width:380px;">
@@ -2432,7 +2523,11 @@ let staffId          = null;
 let staffName        = "";
 let staffStoreId     = "";
 let staffBrand       = "";
+let staffTicketBrands = [];
 let STAFF_STORES     = {};
+let _brandTickets    = [];
+let bcFilter         = "all";
+let bcLoaded         = false;
 const STORE_DEFAULTS = {
   Alandi:  { address: "Alandi Devachi, Datta Mandir Road, Near Cosmos Bank, Tal Khed Dist Pune 412105",  phone: "8177896218", altPhone: "9822632095" },
   Dhanore: { address: "Dhanore Phata, Markal Road, PCS Chawk, Near HP Petrol Pump, Tal Khed Dist Pune 412105", phone: "8177896218", altPhone: "9822632095" }
@@ -2680,7 +2775,7 @@ function showMainPanel() {
   document.getElementById("headerSub").textContent       = staffName;
   showStaffStoreBadge();
   writeHomeGreeting();
-  loadBrandTickets();
+  bcInit(true);
   loadLeads();
   loadTallyProducts();
   stPgLoadData();
@@ -2730,6 +2825,7 @@ function doLogout() {
   staffToken = null; staffId = null; staffName = ""; staffWeeklyOff = ""; staffColor = "";
   allDeliveries = []; allLeads = []; staffPerms = {};
   priceGuideData = []; calendarEvents = [];
+  _brandTickets = []; bcLoaded = false;
   localStorage.removeItem("staffToken");
   localStorage.removeItem("staffId");
   localStorage.removeItem("staffName");
@@ -2751,7 +2847,7 @@ function switchTab(tab) {
     if (el) el.style.display = k === tab ? "" : "none";
   });
   if (tab === "home") updateHomeCounts();
-  if (tab === "raiseTicket") clearPhoneSearch();
+  if (tab === "raiseTicket") { clearPhoneSearch(); stShowSub("raise"); }
   if (tab === "deliveries") loadDeliveries();
   if (tab === "calendar") { if (staffCalendar) { staffCalendar.render(); updateFullCalendar(); } else initStaffCalendar(); }
   if (tab === "prices") stPgRender(priceGuideData);
@@ -2763,6 +2859,21 @@ function switchTab(tab) {
   if (tab === "tagRequest") trqInit();
   if (tab === "quotation") qtInit();
   if (tab === "sizing") sizingInit();
+}
+
+/* ── SERVICE TICKET SUB-TABS ── */
+function stShowSub(which) {
+  const isStock = which === "stock";
+  if (isStock && !staffBrand) return;
+  const raiseEl = document.getElementById("stPanelRaise");
+  const stockEl = document.getElementById("stPanelStock");
+  if (raiseEl) raiseEl.style.display = isStock ? "none" : "";
+  if (stockEl) stockEl.style.display = isStock ? "" : "none";
+  const raiseTab = document.getElementById("stTabRaise");
+  const stockTab = document.getElementById("stTabStock");
+  if (raiseTab) { raiseTab.classList.toggle("active", !isStock); raiseTab.setAttribute("aria-selected", String(!isStock)); }
+  if (stockTab) { stockTab.classList.toggle("active", isStock); stockTab.setAttribute("aria-selected", String(isStock)); }
+  if (isStock) bcInit();
 }
 
 /* ── TAB: APPLIANCE SIZING ── */
@@ -3647,7 +3758,6 @@ function clearPhoneSearch() {
   if (storeWrap) storeWrap.style.display = "none";
   const ptType = el("ptType");
   if (ptType) ptType.disabled = false;
-  loadBrandTickets();
   loadRecentTickets();
 }
 
@@ -3680,9 +3790,11 @@ function onPtPincodeInput(el) {
 function selectPtProduct(name) {
   document.getElementById("ptProduct").value = name;
   document.getElementById("ptProductDrop").style.display = "none";
+  syncPtStockBrand();
 }
 
 function onPtProductSearch(input) {
+  syncPtStockBrand();
   const q = input.value.trim().toLowerCase();
   const drop = document.getElementById("ptProductDrop");
   if (!q) { drop.style.display = "none"; return; }
@@ -3747,7 +3859,7 @@ function renderRecentTickets(arr) {
     const badgeCls = isLogged ? "rt-badge-logged" : "rt-badge-new";
     const badgeTxt = isLogged ? "Logged" : "New";
     const ago = timeAgo(t.created_at);
-    const icon = t.type === "installation" ? "🔧" : "⚠️";
+    const icon = t.in_stock ? "📦" : (t.type === "installation" ? "🔧" : "⚠️");
     return `<div class="rt-card">
       <div class="rt-card-icon">${icon}</div>
       <div class="rt-card-body">
@@ -3760,106 +3872,150 @@ function renderRecentTickets(arr) {
   document.getElementById("ptRecent").style.display = "";
 }
 
-let _brandTickets = [];
+function isStockBrandTicket(t) {
+  // The server classifies stock rows into in_stock (including tickets that
+  // were mistakenly filed as a demo-installation), so trust that flag.
+  return t.in_stock === true;
+}
 
-/* ── My brand tickets — server scopes /service/tickets to this staff's
-      brand + store and to the last 15 days. New (unlogged) tickets sort on
-      top. Promoters can type the brand's ticket no. to log it, which updates
-      the very same ticket the service panel sees. ── */
-async function loadBrandTickets() {
-  const wrap    = document.getElementById("ptBrandTickets");
-  const listEl  = document.getElementById("ptBrandTicketsList");
-  const titleEl = document.getElementById("ptBrandTicketsTitle");
-  if (!wrap || !listEl) return;
-  if (!staffBrand) { wrap.style.display = "none"; return; }
+function bcCreatedMs(t) {
+  const c = t.created_at;
+  if (!c) return 0;
+  if (typeof c === "number") return c;
+  if (c.seconds) return c.seconds * 1000;
+  if (c._seconds) return c._seconds * 1000;
+  const d = new Date(c).getTime();
+  return isNaN(d) ? 0 : d;
+}
 
+function applyBrandCard() {
+  const label = document.getElementById("stBrandLabel");
+  if (label) label.textContent = staffBrand || "";
+  const stockTab = document.getElementById("stTabStock");
+  if (stockTab) stockTab.style.display = staffBrand ? "" : "none";
+  const title = document.getElementById("bcTitle");
+  if (title) title.textContent = staffBrand ? `📦 ${staffBrand} Stock Complaints` : "📦 Stock Complaints";
+  const sub = document.getElementById("bcSubtitle");
+  if (sub) sub.textContent = staffBrand
+    ? `Manufacturing-damaged or defective ${staffBrand} stock, across all stores.`
+    : "Manufacturing-damaged or defective stock of your brand, across all stores.";
+}
+
+function bcInit(force) {
+  applyBrandCard();
+  if (!staffBrand) return;
+  if (bcLoaded && !force) { bcRender(); return; }
+  bcLoad();
+}
+
+async function bcLoad() {
+  const listEl = document.getElementById("bcList");
+  applyBrandCard();
+  if (!staffBrand) { bcRender(); return; }
+  if (listEl) listEl.innerHTML = `<div class="skeleton-card" style="padding:16px;"><div class="skeleton-line" style="width:70%"></div><div class="skeleton-line" style="width:45%"></div></div>`;
   try {
-    const res = await authFetch(`${BASE_URL}/service/tickets?pageSize=300&days=15`);
+    // Brand is enforced server-side from the staff token; all stores are
+    // included so a promoter sees every complaint of their brand.
+    const res = await authFetch(`${BASE_URL}/service/tickets?store=all&days=0&pageSize=1000`);
     if (!res.ok) {
-      let errMsg = `Could not load tickets (HTTP ${res.status}).`;
+      let errMsg = `Could not load complaints (HTTP ${res.status}).`;
       try { const j = await res.json(); if (j && j.error) errMsg = j.error; } catch (_) {}
-      if (titleEl) titleEl.textContent = `🧾 ${staffBrand} tickets`;
-      listEl.innerHTML = `<div style="font-size:12px;color:var(--error);padding:4px 2px 10px;">${esc(errMsg)}</div>`;
-      wrap.style.display = "";
+      if (listEl) listEl.innerHTML = `<div style="font-size:13px;color:var(--error);padding:6px 2px;">${esc(errMsg)}</div>`;
       return;
     }
     const payload = await res.json();
-    const tickets = (Array.isArray(payload) ? payload : (payload.data || []))
-      .filter(t => t.status !== "closed");
-    _brandTickets = tickets;
-
-    const storeName = storeDisplayName(staffStoreId) || "";
-    if (titleEl) {
-      titleEl.textContent = `🧾 ${staffBrand} tickets${storeName ? " · " + storeName : ""} · last 15 days` +
-        (tickets.length ? ` (${tickets.length})` : "");
-    }
-
-    if (!tickets.length) {
-      listEl.innerHTML = `<div style="font-size:12px;color:var(--on-surface-variant);padding:4px 2px 10px;">No ${esc(staffBrand)} tickets in the last 15 days.</div>`;
-    } else {
-      listEl.innerHTML = tickets.map(t => {
-        const logged = t.status === "logged" || t.status === "resolved";
-        const icon   = t.type === "installation" ? "🔧" : "⚠️";
-        const meta   = [t.product_name, t.phone].filter(Boolean).map(esc).join(" · ");
-        const badge  = logged
-          ? `<span class="rt-badge rt-badge-logged">Logged</span>`
-          : `<span class="rt-badge rt-badge-new">New</span>`;
-        const action = logged
-          ? `<div class="bt-track">Ticket #: <b>${esc(t.brand_tracking_number || "—")}</b></div>`
-          : `<div class="bt-log-row" onclick="event.stopPropagation()">
-               <input id="btInput_${esc(t.id)}" placeholder="Brand ticket no." inputmode="text">
-               <button class="bt-log-btn" onclick="logBrandTicket('${esc(t.id)}', this)">Log</button>
-             </div>`;
-        return `<div class="rt-card bt-card" style="cursor:pointer;" onclick="openBrandTicket('${esc(t.id)}')">
-          <div class="rt-card-icon">${icon}</div>
-          <div class="rt-card-body">
-            <div class="rt-card-name">${esc(t.customer_name || "—")}</div>
-            <div class="rt-card-meta">${meta}</div>
-            ${action}
-          </div>
-          ${badge}
-        </div>`;
-      }).join("");
-    }
-    wrap.style.display = "";
+    const all = Array.isArray(payload) ? payload : (payload.data || []);
+    _brandTickets = all.filter(t => isStockBrandTicket(t) && t.status !== "closed");
+    bcLoaded = true;
+    updateBrandBadge();
+    bcRender();
   } catch (e) {
-    wrap.style.display = "none";
+    if (listEl) listEl.innerHTML = `<div style="font-size:13px;color:var(--error);padding:6px 2px;">Network error — could not load complaints.</div>`;
   }
 }
 
-async function logBrandTicket(id, btn) {
-  const input = document.getElementById("btInput_" + id);
-  const val   = (input?.value || "").trim();
-  if (!val) {
-    showToast("⚠ Enter the brand ticket number");
-    if (input) input.focus();
+function bcStatusGroup(t) {
+  if (t.status === "resolved") return "resolved";
+  if (t.status === "logged") return "logged";
+  return "open";
+}
+
+function bcCounts() {
+  const c = { open: 0, logged: 0, resolved: 0, all: _brandTickets.length };
+  _brandTickets.forEach(t => { c[bcStatusGroup(t)]++; });
+  return c;
+}
+
+function updateBrandBadge() {
+  const c = bcCounts();
+  const el = id => document.getElementById(id);
+  if (el("bcCountOpen")) el("bcCountOpen").textContent = c.open;
+  if (el("bcCountLogged")) el("bcCountLogged").textContent = c.logged;
+  if (el("bcCountResolved")) el("bcCountResolved").textContent = c.resolved;
+  if (el("bcCountAll")) el("bcCountAll").textContent = c.all;
+}
+
+function bcSetFilter(f) {
+  bcFilter = f;
+  ["open", "logged", "resolved", "all"].forEach(k => {
+    const b = document.getElementById("bcFilter" + k.charAt(0).toUpperCase() + k.slice(1));
+    if (b) b.classList.toggle("active", k === f);
+  });
+  bcRender();
+}
+
+function bcRender() {
+  const listEl = document.getElementById("bcList");
+  if (!listEl) return;
+  updateBrandBadge();
+
+  if (!staffBrand) {
+    listEl.innerHTML = `<div style="padding:32px 14px;text-align:center;font-size:13px;color:var(--on-surface-variant);">This tab is for staff assigned to a brand.</div>`;
     return;
   }
-  if (btn) { btn.disabled = true; btn.textContent = "…"; }
-  try {
-    const res = await authFetch(`${BASE_URL}/service/ticket/${id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "logged", brand_tracking_number: val, _append_tracking: true })
-    });
-    if (!res.ok) {
-      let err = "Failed to log ticket";
-      try { const d = await res.json(); if (d && d.error) err = d.error; } catch (_) {}
-      showToast("❌ " + err);
-      if (btn) { btn.disabled = false; btn.textContent = "Log"; }
-      return;
-    }
-    const t = _brandTickets.find(x => x.id === id);
-    if (t) { t.status = "logged"; t.brand_tracking_number = val; }
-    showToast("✅ Ticket logged: " + val);
-    if (t && document.getElementById("brandTicketPopup").classList.contains("open")) {
-      renderBrandTicketPopup(t);
-    }
-    loadBrandTickets();
-  } catch (e) {
-    showToast("❌ Network error");
-    if (btn) { btn.disabled = false; btn.textContent = "Log"; }
+
+  const q = (document.getElementById("bcSearch")?.value || "").trim().toLowerCase();
+  let rows = _brandTickets.filter(t => bcFilter === "all" || bcStatusGroup(t) === bcFilter);
+  if (q) {
+    rows = rows.filter(t => [
+      t.product_name, t.customer_name, t.brand_tracking_number, t.serial_number,
+      t.description, t.notes, t.created_by_name, storeDisplayName(t.storeId)
+    ].filter(Boolean).join(" ").toLowerCase().includes(q));
   }
+
+  if (!rows.length) {
+    const msg = q ? "No complaints match your search."
+      : bcFilter === "open" ? `No open ${staffBrand} stock complaints.`
+      : bcFilter === "all" ? `No ${staffBrand} stock complaints yet.`
+      : `No ${bcFilter} ${staffBrand} stock complaints.`;
+    listEl.innerHTML = `<div style="padding:32px 14px;text-align:center;font-size:13px;color:var(--on-surface-variant);">${esc(msg)}</div>`;
+    return;
+  }
+
+  listEl.innerHTML = rows.map(t => {
+    const group    = bcStatusGroup(t);
+    const store    = storeDisplayName(t.storeId) || "";
+    const meta     = [store, t.created_by_name ? "by " + t.created_by_name : ""].filter(Boolean).map(esc).join(" · ");
+    const serial   = t.serial_number ? `Serial: ${esc(t.serial_number)}` : "";
+    const badge    = group === "resolved" ? `<span class="rt-badge rt-badge-resolved">Resolved</span>`
+      : group === "logged" ? `<span class="rt-badge rt-badge-logged">Logged</span>`
+      : `<span class="rt-badge rt-badge-new">Open</span>`;
+    const track    = t.brand_tracking_number
+      ? `<div class="bt-track">Ticket #: <b>${esc(t.brand_tracking_number)}</b></div>` : "";
+    const agoMs    = bcCreatedMs(t);
+    const ago      = agoMs ? `<div class="rt-card-meta"><span>${timeAgo(agoMs)}</span></div>` : "";
+    return `<div class="rt-card bt-card" style="cursor:pointer;" onclick="openBrandTicket('${esc(t.id)}')">
+      <div class="rt-card-icon">📦</div>
+      <div class="rt-card-body">
+        <div class="rt-card-name">${esc(t.product_name || "Stock complaint")}</div>
+        <div class="rt-card-meta">${meta}</div>
+        ${serial ? `<div class="rt-card-meta">${serial}</div>` : ""}
+        ${track}
+        ${ago}
+      </div>
+      ${badge}
+    </div>`;
+  }).join("");
 }
 
 /* ── Brand ticket detail popup ── */
@@ -3875,8 +4031,10 @@ function closeBrandTicketPopup() {
 }
 
 function renderBrandTicketPopup(t) {
-  const logged    = t.status === "logged" || t.status === "resolved";
-  const typeLabel = t.type === "installation" ? "Demo-Installation" : "Complaint";
+  const resolved   = t.status === "resolved";
+  const logged     = t.status === "logged" || resolved;
+  const statusLabel = resolved ? "Resolved" : (logged ? "Logged" : "New");
+  const typeLabel  = isStockBrandTicket(t) ? "Stock Brand Complaint" : (t.type === "installation" ? "Demo-Installation" : "Complaint");
   const created   = t.created_at?.seconds
     ? new Date(t.created_at.seconds * 1000).toLocaleString("en-IN")
     : "—";
@@ -3885,7 +4043,7 @@ function renderBrandTicketPopup(t) {
   document.getElementById("brandTicketPopupContent").innerHTML = `
     <div class="popup-band popup-band-${logged ? "loaded" : "pending"}">
       <div class="popup-status-row">
-        <span class="badge badge-${logged ? "loaded" : "pending"}">${logged ? "Logged" : "New"}</span>
+        <span class="badge badge-${logged ? "loaded" : "pending"}">${statusLabel}</span>
         <span class="badge" style="background:rgba(173,198,255,0.12);color:var(--primary);">${esc(typeLabel)}</span>
         ${t.brand ? `<span class="badge" style="background:rgba(22,163,74,0.12);color:#16a34a;">${esc(t.brand)}</span>` : ""}
       </div>
@@ -3902,6 +4060,7 @@ function renderBrandTicketPopup(t) {
       ${t.created_by_name ? `<div class="detail-row"><span class="detail-label">Raised by</span><span class="detail-value">${esc(t.created_by_name)}</span></div>` : ""}
       <div class="detail-row"><span class="detail-label">Raised on</span><span class="detail-value">${esc(created)}</span></div>
       <div class="detail-row"><span class="detail-label">Ticket #</span><span class="detail-value" style="font-family:'JetBrains Mono',monospace;font-weight:700;">${esc(t.brand_tracking_number || (logged ? "—" : "Not logged yet"))}</span></div>
+      ${t.notes ? `<div class="detail-row"><span class="detail-label">Notes</span><span class="detail-value" style="white-space:pre-wrap;">${esc(t.notes)}</span></div>` : ""}
     </div>`;
 
   const actionsEl = document.getElementById("brandTicketPopupActions");
@@ -3912,10 +4071,18 @@ function renderBrandTicketPopup(t) {
         <button class="bt-log-btn" onclick="logBrandTicketFromPopup('${esc(t.id)}', this)">Log</button>
       </div>`;
   }
+  if (!resolved) {
+    actions += `<button class="btn btn-primary" style="width:100%;" onclick="bcResolve('${esc(t.id)}', this)">
+        <span class="material-symbols-outlined" style="font-size:16px;">task_alt</span> Mark resolved
+      </button>`;
+  }
+  actions += `<button class="btn btn-gray" style="width:100%;" onclick="bcEditOpen('${esc(t.id)}')">
+      <span class="material-symbols-outlined" style="font-size:16px;">edit</span> Edit / add note
+    </button>`;
   actions += `<button class="btn btn-teal-sm" style="width:100%;" onclick="shareTicketOnWA('${esc(t.id)}')">
       <span class="material-symbols-outlined" style="font-size:16px;">share</span> Share on WhatsApp
     </button>`;
-  if (t.phone) {
+  if (t.phone && !isStockBrandTicket(t)) {
     actions += `<button class="btn btn-ghost" style="width:100%;" onclick="shareTicketToCustomer('${esc(t.id)}')">
         <span class="material-symbols-outlined" style="font-size:16px;">send</span> Send to Customer
       </button>`;
@@ -3925,11 +4092,13 @@ function renderBrandTicketPopup(t) {
 
 function buildTicketWAMessage(t) {
   const _d = s => (s || "—");
+  const stock = isStockBrandTicket(t);
+  const typeLabel = stock ? "Stock Brand Complaint" : (t.type === "installation" ? "Demo-Installation" : "Complaint");
   return `🏪 Hariom Electronics — Service Ticket
 ━━━━━━━━━━━━━━
 🎫 Ticket: ${t.brand_tracking_number || "Not logged"}
-🛠 Type: ${t.type === "installation" ? "Demo-Installation" : "Complaint"}
-👤 Customer: ${_d(t.customer_name)}
+🛠 Type: ${typeLabel}
+${stock ? `🏭 Brand: ${_d(t.brand)}\n` : ""}${stock ? "🏬 Stock Location" : "👤 Customer"}: ${_d(t.customer_name)}
 📞 Phone: ${_d(t.phone)}
 📍 Address: ${_d(t.address)}
 📦 Product: ${_d(t.product_name)}
@@ -3979,10 +4148,93 @@ async function logBrandTicketFromPopup(id, btn) {
     const t = _brandTickets.find(x => x.id === id);
     if (t) { t.status = "logged"; t.brand_tracking_number = val; renderBrandTicketPopup(t); }
     showToast("✅ Ticket logged: " + val);
-    loadBrandTickets();
+    bcRender();
   } catch (e) {
     showToast("❌ Network error");
     if (btn) { btn.disabled = false; btn.textContent = "Log"; }
+  }
+}
+
+/* ── Resolve / edit a brand stock complaint ── */
+async function bcResolve(id, btn) {
+  const t = _brandTickets.find(x => x.id === id);
+  if (!t) return;
+  if (!confirm("Mark this stock complaint as resolved?")) return;
+  if (btn) { btn.disabled = true; btn.textContent = "…"; }
+  try {
+    const res = await authFetch(`${BASE_URL}/service/ticket/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "resolved" })
+    });
+    if (!res.ok) {
+      let err = "Failed to resolve";
+      try { const d = await res.json(); if (d && d.error) err = d.error; } catch (_) {}
+      showToast("❌ " + err);
+      if (btn) btn.disabled = false;
+      return;
+    }
+    t.status = "resolved";
+    showToast("✅ Marked resolved");
+    renderBrandTicketPopup(t);
+    bcRender();
+  } catch (e) {
+    showToast("❌ Network error");
+    if (btn) btn.disabled = false;
+  }
+}
+
+function bcEditOpen(id) {
+  const t = _brandTickets.find(x => x.id === id);
+  if (!t) return;
+  document.getElementById("bcEditId").value = id;
+  document.getElementById("bcEditProduct").value = t.product_name || "";
+  document.getElementById("bcEditSerial").value = t.serial_number || "";
+  document.getElementById("bcEditDesc").value = t.description || "";
+  document.getElementById("bcEditNotes").value = t.notes || "";
+  document.getElementById("bcEditMsg").textContent = "";
+  document.getElementById("bcEditSaveBtn").disabled = false;
+  document.getElementById("bcEditPopup").classList.add("open");
+}
+
+function bcEditClose() {
+  document.getElementById("bcEditPopup").classList.remove("open");
+}
+
+async function bcEditSave() {
+  const id  = document.getElementById("bcEditId").value;
+  const btn = document.getElementById("bcEditSaveBtn");
+  const msg = document.getElementById("bcEditMsg");
+  const body = {
+    product_name:  document.getElementById("bcEditProduct").value.trim(),
+    serial_number: document.getElementById("bcEditSerial").value.trim(),
+    description:   document.getElementById("bcEditDesc").value.trim(),
+    notes:         document.getElementById("bcEditNotes").value.trim()
+  };
+  btn.disabled = true;
+  msg.textContent = "Saving…";
+  try {
+    const res = await authFetch(`${BASE_URL}/service/ticket/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) {
+      let err = "Failed to save";
+      try { const d = await res.json(); if (d && d.error) err = d.error; } catch (_) {}
+      msg.textContent = err;
+      btn.disabled = false;
+      return;
+    }
+    const t = _brandTickets.find(x => x.id === id);
+    if (t) Object.assign(t, body);
+    bcEditClose();
+    showToast("✅ Complaint updated");
+    if (t && document.getElementById("brandTicketPopup").classList.contains("open")) renderBrandTicketPopup(t);
+    bcRender();
+  } catch (e) {
+    msg.textContent = "Network error";
+    btn.disabled = false;
   }
 }
 
@@ -4031,13 +4283,15 @@ async function submitPhoneTicket() {
   const serial   = val("ptSerial");
   const type     = msg("ptType")?.value || "complaint";
   const desc     = val("ptDesc");
-  const linkedDeliveryId = _ptConfirmedMatch?.linkedDeliveryId || "";
   const inStockChecked   = msg("ptInStock")?.checked || false;
   const selectedStoreId  = inStockChecked ? msg("ptStore")?.value || "" : "";
+  const selectedBrand    = inStockChecked ? val("ptStockBrand").toUpperCase() : "";
+  const linkedDeliveryId = inStockChecked ? "" : (_ptConfirmedMatch?.linkedDeliveryId || "");
 
   const missing = [];
   if (inStockChecked) {
     if (!selectedStoreId) missing.push("Store");
+    if (!selectedBrand)   missing.push("Brand");
   } else {
     if (!name)     missing.push("Customer Name");
     if (!useTally && !phone) missing.push("Phone");
@@ -4059,7 +4313,13 @@ async function submitPhoneTicket() {
   msg("ptFormMsg").textContent = "Submitting…";
 
   try {
-    const payload = { type, linked_delivery_id: linkedDeliveryId, customer_name: name, product_name: product, serial_number: serial, description: desc, storeId: selectedStoreId || staffStoreId || "" };
+    const payload = {
+      type, linked_delivery_id: linkedDeliveryId, customer_name: name,
+      product_name: product, serial_number: serial, description: desc,
+      storeId: selectedStoreId || staffStoreId || "",
+      in_stock: inStockChecked
+    };
+    if (inStockChecked) payload.brand = selectedBrand;
     if (!useTally) { payload.phone = phone; payload.alternate_phone = altPhone; payload.address = address; }
     const res = await authFetch(`${BASE_URL}/service/ticket`, {
       method: "POST",
@@ -4071,8 +4331,10 @@ async function submitPhoneTicket() {
       msg("ptFormMsg").textContent = "❌ " + (data.error || "Failed");
       return;
     }
-    showToast(`✅ ${type === "installation" ? "Installation" : "Complaint"} ticket raised!`);
-    saveRecentTicket({ id: data.id, customer_name: name, phone: phone || "", product, type });
+    showToast(inStockChecked
+      ? `✅ Stock brand complaint raised${data.brand ? " for " + data.brand : ""}!`
+      : `✅ ${type === "installation" ? "Installation" : "Complaint"} ticket raised!`);
+    saveRecentTicket({ id: data.id, customer_name: name, phone: phone || "", product, type, in_stock: inStockChecked, brand: data.brand || selectedBrand });
     clearPhoneSearch();
   } catch(e) {
     console.error("submitPhoneTicket error:", e);
@@ -7313,7 +7575,55 @@ function togglePtTallySearch() {
   document.getElementById("ptTallyFields").style.display = checked ? "" : "none";
 }
 
-/* ── In Stock Complaint ── */
+/* ── Stock Brand Complaint ── */
+function renderPtStockBrandOptions() {
+  const sel = document.getElementById("ptStockBrand");
+  if (!sel) return;
+  const current = sel.value;
+  const names = [...new Set([...staffTicketBrands, staffBrand].filter(Boolean))]
+    .map(n => String(n).toUpperCase()).sort();
+  sel.innerHTML = '<option value="">— Select brand —</option>' +
+    names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+  if (names.includes(current)) sel.value = current;
+  syncPtStockBrand();
+}
+
+function syncPtStockBrand() {
+  const inStock = document.getElementById("ptInStock");
+  const sel = document.getElementById("ptStockBrand");
+  if (!inStock?.checked || !sel || !sel.options.length) return;
+  const product = (document.getElementById("ptProduct")?.value || "").toUpperCase();
+  const detected = staffTicketBrands.find(name => {
+    const brand = String(name || "").toUpperCase().trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return brand && new RegExp(`\\b${brand}\\b`).test(product);
+  });
+  if (detected && [...sel.options].some(o => o.value === detected)) {
+    sel.value = detected;
+  } else if (!sel.value && staffBrand && [...sel.options].some(o => o.value === staffBrand)) {
+    sel.value = staffBrand;
+  }
+}
+
+async function loadPtStockBrands() {
+  renderPtStockBrandOptions();
+  if (staffTicketBrands.length) return;
+  const sel = document.getElementById("ptStockBrand");
+  if (sel) sel.disabled = true;
+  try {
+    const res = await authFetch(`${BASE_URL}/brands`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const brands = await res.json();
+    staffTicketBrands = [...new Set((Array.isArray(brands) ? brands : [])
+      .map(b => String(b.name || "").trim().toUpperCase()).filter(Boolean))].sort();
+  } catch (e) {
+    console.warn("loadPtStockBrands failed:", e);
+    showToast("⚠ Could not load the brand list. Please check your connection.");
+  } finally {
+    if (sel) sel.disabled = false;
+    renderPtStockBrandOptions();
+  }
+}
+
 async function loadStaffStores() {
   try {
     const res = await fetch(`${BASE_URL}/api/stores`);
@@ -7343,10 +7653,19 @@ async function onPtInStockChange() {
   const phoneSearch = document.getElementById("ptPhone").closest(".search-wrap");
   if (phoneSearch) phoneSearch.style.display = checked ? "none" : "";
   document.getElementById("ptStoreWrap").style.display = checked ? "" : "none";
+  document.getElementById("ptStockBrandWrap").style.display = checked ? "" : "none";
   document.getElementById("ptCustomerSection").style.display = checked ? "none" : "";
   document.getElementById("ptForm").style.display = checked ? "" : "none";
+  document.getElementById("ptSubmitTicketBtn").textContent = checked ? "Submit Stock Complaint" : "Submit Ticket";
+  document.getElementById("ptDesc").placeholder = checked
+    ? "Describe the manufacturing defect or stock damage…"
+    : "Describe the issue…";
   if (checked) {
+    _ptConfirmedMatch = null;
+    document.getElementById("ptMatch").style.display = "none";
+    document.getElementById("ptNoMatch").style.display = "none";
     document.getElementById("ptTallySearch").checked = false;
+    loadPtStockBrands();
     try {
       const res = await fetch(`${BASE_URL}/api/stores`);
       if (res.ok) {
@@ -7363,12 +7682,17 @@ async function onPtInStockChange() {
             opt.textContent = s.name;
             sel.appendChild(opt);
           });
+          if (staffStoreId && STAFF_STORES[staffStoreId]) {
+            sel.value = staffStoreId;
+            onPtStoreChange();
+          }
         }
       }
     } catch(e) { console.warn("onPtInStockChange fetch stores failed:", e); }
   }
   if (!checked) {
     document.getElementById("ptStore").value = "";
+    document.getElementById("ptStockBrand").value = "";
     document.getElementById("ptName").value = "";
     document.getElementById("ptPhoneDisplay").value = "";
     document.getElementById("ptAltPhone").value = "";
