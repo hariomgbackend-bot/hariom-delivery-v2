@@ -2776,6 +2776,46 @@ function clearDriverSession() {
   try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
 }
 
+// Restore the previous driver on cold start so an "Open with" tap lands on the
+// DO list without retyping the PIN. The stored session token is validated
+// first — a stale PIN must never burn login attempts.
+let _autoLoginTried = false;
+async function autoLoginFromSession() {
+  if (_autoLoginTried) return;
+  _autoLoginTried = true;
+  if (currentDriverId) return;
+
+  const session = restoreDriverSession();
+  if (!session || !session.id || !session.pin) return;
+
+  const sel = document.getElementById("driverSelect");
+  if (!sel || sel.disabled) return;
+  const opt = [...sel.options].find(o => o.dataset.id === session.id);
+  if (!opt) return;
+
+  if (isOnline()) {
+    if (!session.token) return;
+    try {
+      const res = await fetch(`${BASE_URL}/driverDeliveriesRefresh`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer " + session.token
+        },
+        body: JSON.stringify({ driver_id: session.id })
+      });
+      if (!res.ok) return;   // token expired → normal login card
+    } catch (_) {
+      return;                // network hiccup → let the driver retry
+    }
+  }
+
+  sel.value = opt.value;
+  const pinInput = document.getElementById("driverPin");
+  if (pinInput) pinInput.value = session.pin;
+  await unlockDriver();
+}
+
 // Cache the full driver list so the login select rebuilds even after a
 // cold-start tab close with no network (previously only the last-session
 // driver was available, which meant a driver's own record might be missing
@@ -3274,7 +3314,7 @@ function parseMapsLink(raw) {
 function captureIncomingShare() {
   const params = new URLSearchParams(location.search);
   const parts = [
-    params.get("shared_url") || params.get("link") || "",
+    params.get("shared_url") || params.get("shared") || params.get("link") || "",
     params.get("shared_text") || params.get("text") || "",
     params.get("shared_title") || params.get("title") || ""
   ].filter(Boolean);
@@ -4859,6 +4899,7 @@ function logoutDriver() {
   currentDriverId    = null;
   currentDriverPin   = null;
   driverSessionToken = null;
+  clearDriverSession();   // don't auto-login again on the next launch
   if (driverRefreshInterval) clearInterval(driverRefreshInterval);
   if (_driverSSE) { _driverSSE.close(); _driverSSE = null; }
 
@@ -5821,7 +5862,7 @@ if (!IS_IOS) {
    INIT
  ═══════════════════════════════════════ */
 captureIncomingShare();
-loadDrivers();
+loadDrivers().then(() => autoLoginFromSession());
 
 if (!isOnline()) {
   const cached = getCachedDeliveries();
