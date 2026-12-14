@@ -5,12 +5,13 @@ plugins {
 
 android {
     namespace = "shop.hariomelectronics.driverbridge"
-    compileSdk = 34
+    compileSdk = 35
+    buildToolsVersion = "36.0.0"
 
     defaultConfig {
         applicationId = "shop.hariomelectronics.driverbridge"
         minSdk = 24
-        targetSdk = 34
+        targetSdk = 35
         versionCode = 1
         versionName = "1.0"
     }

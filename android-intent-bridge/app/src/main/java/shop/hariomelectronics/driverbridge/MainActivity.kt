@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import java.net.URLEncoder
 
 /**
@@ -16,7 +17,7 @@ import java.net.URLEncoder
  */
 class MainActivity : Activity() {
 
-    private val appUrl = "https://hariom-delivery.onrender.com/driver_interface.html"
+    private val appUrl = "https://hariom-delivery-v2.onrender.com/driver_interface.html"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,6 +36,8 @@ class MainActivity : Activity() {
         } else {
             "$appUrl?shared=" + URLEncoder.encode(raw, "UTF-8")
         }
+
+        Log.d("DriverBridge", "shared=$raw target=$target")
 
         try {
             val view = Intent(Intent.ACTION_VIEW, Uri.parse(target))

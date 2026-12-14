@@ -24,3 +24,10 @@ test-*.mjs
 *.log
 query
 _cresale/
+
+# Android intent-bridge build output
+android-intent-bridge/.gradle/
+android-intent-bridge/build/
+android-intent-bridge/app/build/
+android-intent-bridge/local.properties
+*.apk

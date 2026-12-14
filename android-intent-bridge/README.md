@@ -11,7 +11,7 @@ No WebView, no push, no permissions — Chrome owns the web session.
 ```
 WhatsApp location tap
   └─ geo:<lat>,<lng>?q=…               (VIEW intent)
-      └─ MainActivity  →  https://hariom-delivery.onrender.com/driver_interface.html?shared=<encoded>
+      └─ MainActivity  →  https://hariom-delivery-v2.onrender.com/driver_interface.html?shared=<encoded>
           └─ Chrome routes in-scope URL to the installed Driver PWA (or a tab)
               └─ driver_interface opens the "Attach location to DO" sheet
 ```
@@ -47,6 +47,13 @@ If `gradle` is not on PATH, use Android Studio's bundled Gradle or install the
 Gradle wrapper from a new project (`gradle wrapper`).
 
 ## Install (per driver phone)
+
+A debug APK built on 2026-07-01 with API 35 is at
+`android-intent-bridge/app/build/outputs/apk/debug/app-debug.apk`
+(copy also written to the repo root as `HariomDriver-debug.apk`).
+
+- USB: `adb install -r android-intent-bridge/app/build/outputs/apk/debug/app-debug.apk`
+- Or copy the APK to the phone (WhatsApp to yourself, USB, or Drive).
 
 1. Copy the APK to the phone (WhatsApp to yourself, USB, or Drive).
 2. Open it → allow **Install unknown apps** for the file manager/browser used.
