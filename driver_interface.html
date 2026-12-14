@@ -1270,6 +1270,38 @@
       font-weight: 700;
       margin-left: 8px;
     }
+
+    /* ─── SHARED LOCATION ATTACH SHEET ─── */
+    .share-list { max-height: 46vh; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+    .share-row {
+      display: flex; align-items: center; gap: 10px; width: 100%;
+      background: var(--surface-container); border: 1px solid var(--border);
+      border-radius: 16px; padding: 12px 14px; cursor: pointer;
+      font-family: 'Inter', sans-serif; color: var(--on-surface); text-align: left;
+      -webkit-tap-highlight-color: transparent; transition: border-color 0.15s, background 0.15s;
+    }
+    .share-row:hover, .share-row.selected { border-color: var(--primary-container); background: var(--surface-container-high); }
+    .share-row-main { flex: 1; min-width: 0; }
+    .share-row-name { font-size: 15px; font-weight: 800; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .share-row-sub { font-size: 12px; color: var(--on-surface-variant); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .share-row-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+    .share-row-dist { font-size: 11px; font-weight: 700; color: var(--tertiary); }
+    .share-field-label { display: block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--on-surface-variant); margin: 14px 0 6px; }
+    .share-input {
+      width: 100%; height: 48px; padding: 0 14px; background: var(--surface-container-low);
+      border: 1px solid var(--border); border-radius: 14px; font-family: 'Inter', sans-serif;
+      font-size: 15px; color: var(--on-surface); outline: none; -webkit-appearance: none;
+    }
+    .share-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 16px 0 4px; }
+    .share-toggle-row label { font-size: 14px; font-weight: 700; color: var(--on-surface); }
+    .share-toggle-row input { width: 22px; height: 22px; accent-color: var(--primary-container); }
+    .share-save-btn {
+      width: 100%; height: 52px; margin-top: 16px; border: none; border-radius: 16px;
+      background: linear-gradient(135deg, var(--primary-container), var(--primary));
+      color: var(--on-primary-container); font-family: 'Inter', sans-serif; font-size: 15px;
+      font-weight: 800; letter-spacing: 0.3px; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    }
+    .share-save-btn:disabled { opacity: 0.55; cursor: default; }
   </style>
 </head>
 <body>
@@ -1284,6 +1316,7 @@
     </div>
   </div>
 <div style="display:flex;align-items:center;gap:10px;">
+  <button class="dark-toggle" id="shareLocBtn" onclick="openShareFromClipboard()" title="Attach location from WhatsApp / Maps" style="font-size:16px;">📍</button>
   <div id="pushDot" class="push-dot" title="Push notification status"></div>
   <button class="dark-toggle lang-toggle" id="langToggleBtn" onclick="toggleLang()" title="Switch language / भाषा बदला">EN</button>
   <button class="dark-toggle" id="darkToggleBtn" onclick="toggleDarkMode()" title="Toggle dark / light mode">☀️</button>
@@ -1374,6 +1407,33 @@
 <div id="popup" class="popup">
   <div class="popup-box">
     <div id="popupContent"></div>
+  </div>
+</div>
+
+<!-- ── SHARED LOCATION → ATTACH TO DO ── -->
+<div id="shareSheet" class="popup">
+  <div class="popup-box">
+    <div class="popup-band popup-band-loaded" style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;">
+      <div style="min-width:0;">
+        <div class="popup-status-row">
+          <span class="badge badge-loaded" id="shareSheetTitle" data-i18n="share_title">📍 Attach location to DO</span>
+        </div>
+        <div class="popup-name" id="sharePinLabel" style="font-size:18px;">—</div>
+        <a id="sharePinMapLink" href="#" target="_blank" rel="noopener"
+           style="display:inline-block;margin-top:6px;font-size:13px;font-weight:700;color:var(--primary);text-decoration:none;" data-i18n="open_maps">📍 Open Maps</a>
+      </div>
+      <button onclick="closeShareSheet()" style="background:transparent;border:none;color:var(--on-surface-variant);font-size:22px;cursor:pointer;line-height:1;padding:2px 4px;">✕</button>
+    </div>
+    <div class="popup-body" style="padding:16px 22px 22px;">
+      <div id="sharePastePanel" style="display:none;margin-bottom:12px;">
+        <label class="share-field-label" data-i18n="share_paste_label">Location link</label>
+        <input class="share-input" id="sharePasteInput" type="url" placeholder="https://maps.google.com/?q=…" autocomplete="off">
+        <button class="share-save-btn" style="height:44px;margin-top:8px;" onclick="applyPastedShare()" data-i18n="share_use_link">📍 Use this link</button>
+      </div>
+      <input class="share-input" id="shareDoSearch" type="text" placeholder="Search DO by name, phone, area…" data-i18n-ph="share_search_ph" oninput="filterShareDoList()" autocomplete="off">
+      <div id="shareDoList" class="share-list"></div>
+      <div id="shareConfirmForm" style="display:none;"></div>
+    </div>
   </div>
 </div>
 
@@ -1704,6 +1764,15 @@ const I18N = {
     uploading: "Uploading…", uploading_photo: "Uploading photo…", assigned_to: "✅ Assigned to",
     failed: "Failed", failed_submit: "Failed to submit. Try again.",
     bulk_assigned: "✅ {n} deliveries assigned to {name}", bulk_partial: "⚠ {ok} assigned, {fail} failed",
+    share_title: "📍 Attach location to DO", share_paste_label: "Location link", share_use_link: "📍 Use this link",
+    share_pick_do: "Which DO is this delivery for?", share_search_ph: "Search DO by name, phone, area…",
+    share_time: "Delivery time", share_photo: "Delivery photo (optional)",
+    share_mark_delivered: "Mark as delivered", share_save: "Save location",
+    share_saved: "✅ Location attached", share_offline: "💾 Saved offline. Will sync later",
+    share_no_coords: "⚠ No coordinates found in that link",
+    share_no_dos: "No active deliveries found",
+    share_completing: "Saving proof and completing this delivery",
+    share_updating: "Updating the proof on this delivered DO",
   },
   mr: {
     driver_panel: "ड्रायव्हर पॅनेल",
@@ -1819,6 +1888,15 @@ const I18N = {
     uploading: "अपलोड होत आहे…", uploading_photo: "फोटो अपलोड होत आहे…", assigned_to: "✅ नियुक्त केले",
     failed: "अयशस्वी", failed_submit: "सबमिट अयशस्वी. पुन्हा प्रयत्न करा.",
     bulk_assigned: "✅ {n} डिलिव्हरी {name} ला नियुक्त केल्या", bulk_partial: "⚠ {ok} नियुक्त, {fail} अयशस्वी",
+    share_title: "📍 डिलिव्हरीला स्थान जोडा", share_paste_label: "स्थान लिंक", share_use_link: "📍 ही लिंक वापरा",
+    share_pick_do: "ही डिलिव्हरी कोणत्या DO साठी आहे?", share_search_ph: "नाव, फोन किंवा भागाने DO शोधा…",
+    share_time: "डिलिव्हरीची वेळ", share_photo: "डिलिव्हरी फोटो (ऐच्छिक)",
+    share_mark_delivered: "पोचवले म्हणून चिन्हांकित करा", share_save: "स्थान जतन करा",
+    share_saved: "✅ स्थान जोडले", share_offline: "💾 ऑफलाइन जतन केले. नंतर सिंक होईल",
+    share_no_coords: "⚠ त्या लिंकमध्ये निर्देशांक सापडले नाहीत",
+    share_no_dos: "कोणतीही सक्रिय डिलिव्हरी सापडली नाही",
+    share_completing: "पुरावा जतन करून ही डिलिव्हरी पूर्ण होईल",
+    share_updating: "या पोचवलेल्या DO वरील पुरावा अपडेट होईल",
   }
 };
 
@@ -2304,6 +2382,11 @@ async function syncPendingActions() {
           formData.append("reason", action.reason);
           const failBlob = await getPhotoFromIdb(photoIdbKey(action.id, "failed"));
           if (failBlob) formData.append("photo", failBlob, "failure.jpg");
+        } else if (action.action === "attach_location") {
+          endpoint = `/delivery/${action.id}/attach-shared-proof`;
+          formData.append("delivered_at", action.delivered_at || action.action_timestamp || Date.now());
+          formData.append("mark_delivered", action.mark_delivered ? "true" : "false");
+          if (action.address) formData.append("address", action.address);
         } else {
           endpoint = action.action === "delivered"
             ? `/markDelivered/${action.id}`
@@ -2838,6 +2921,7 @@ async function unlockDriver() {
 
     startDriverAutoRefresh();
     vibrate([50]);
+    maybeOpenPendingShare();
     return;
   }
   // ── END OFFLINE PATH ────────────────────────────────────────────────────────
@@ -2914,6 +2998,7 @@ async function unlockDriver() {
     }
     startDriverAutoRefresh();
     vibrate([50]);
+    maybeOpenPendingShare();
   } catch (e) {
     btn.innerText = origText; btn.disabled = false;
     showToast(t('err_network'));
@@ -3119,6 +3204,434 @@ function renderDeliveries(data) {
   // Transliterate customer names / addresses once, in the background.
   if (LANG === "mr") {
     hydrateMarathiTexts(collectXlitTexts(data));
+  }
+}
+
+/* ═══════════════════════════════════════
+   SHARED LOCATION — WhatsApp / Maps "Open with"
+   Parses an incoming maps link (manifest share_target or the Android
+   intent-bridge app), lists active DOs, and writes the pin + delivery
+   time (+ optional gallery photo) to the selected DO.
+═══════════════════════════════════════ */
+const SHARE_PENDING_KEY = "hariom_pending_share";
+
+let _sharePin        = null;   // { lat, lng, label }
+let _shareList       = [];     // slim DO list from /delivery-list-active
+let _shareSelectedId = null;
+let _sharePhotoBlob  = null;
+
+function _shareLatLngPair(str) {
+  const m = String(str || "").match(/(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)/);
+  if (!m) return null;
+  const lat = parseFloat(m[1]);
+  const lng = parseFloat(m[2]);
+  if (!isFinite(lat) || !isFinite(lng)) return null;
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lat, lng };
+}
+
+function parseMapsLink(raw) {
+  if (!raw) return null;
+  let text = String(raw).trim();
+  try { text = decodeURIComponent(text); } catch (_) {}
+
+  let m = text.match(/geo:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/i);
+  if (m) {
+    let lat = parseFloat(m[1]), lng = parseFloat(m[2]);
+    // WhatsApp sends geo:0,0?q=<lat>,<lng> — the real point lives in q.
+    if (lat === 0 && lng === 0) {
+      const qm = text.match(/[?&]q=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+      if (qm) { lat = parseFloat(qm[1]); lng = parseFloat(qm[2]); }
+    }
+    if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0)) {
+      const lbl = text.match(/[?&]q=[^&]*?\(([^)]+)\)/);
+      return { lat, lng, label: lbl ? lbl[1] : null };
+    }
+  }
+  m = text.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
+  if (m) return { lat: parseFloat(m[1]), lng: parseFloat(m[2]), label: null };
+  m = text.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+  if (m) return { lat: parseFloat(m[1]), lng: parseFloat(m[2]), label: null };
+
+  try {
+    const u = new URL(text);
+    for (const key of ["q", "query", "ll", "center", "destination", "daddr"]) {
+      const v = u.searchParams.get(key);
+      if (!v) continue;
+      const pair = _shareLatLngPair(v);
+      if (pair) return { ...pair, label: null };
+    }
+    const q = u.searchParams.get("q") || u.searchParams.get("query");
+    if (q && !_shareLatLngPair(q)) return { lat: null, lng: null, label: q };
+  } catch (_) {}
+
+  const pair = _shareLatLngPair(text);
+  if (pair) return { ...pair, label: null };
+  return null;
+}
+
+// Manifest share_target lands here: ?shared_url=…&shared_text=…&shared_title=…
+function captureIncomingShare() {
+  const params = new URLSearchParams(location.search);
+  const parts = [
+    params.get("shared_url") || params.get("link") || "",
+    params.get("shared_text") || params.get("text") || "",
+    params.get("shared_title") || params.get("title") || ""
+  ].filter(Boolean);
+  if (parts.length === 0) return;
+
+  const raw = parts.join("\n");
+  try { localStorage.setItem(SHARE_PENDING_KEY, JSON.stringify({ raw, at: Date.now() })); } catch (_) {}
+  try { history.replaceState(null, "", location.pathname + location.hash); } catch (_) {}
+}
+
+async function maybeOpenPendingShare() {
+  let pending = null;
+  try { pending = JSON.parse(localStorage.getItem(SHARE_PENDING_KEY) || "null"); } catch (_) {}
+  if (!pending || !pending.raw) return;
+  try { localStorage.removeItem(SHARE_PENDING_KEY); } catch (_) {}
+  openShareSheet(pending.raw);
+}
+
+async function openShareFromClipboard() {
+  if (!currentDriverId) { showToast(t("authenticate_first")); return; }
+
+  let clip = "";
+  try { clip = await navigator.clipboard.readText(); } catch (_) {}
+
+  if (clip && parseMapsLink(clip) && parseMapsLink(clip).lat != null) {
+    return openShareSheet(clip);
+  }
+  // No usable link on the clipboard — show the paste field instead.
+  openShareSheet("");
+  if (clip) {
+    const input = document.getElementById("sharePasteInput");
+    if (input) input.value = clip;
+    const panel = document.getElementById("sharePastePanel");
+    if (panel) panel.style.display = "block";
+  }
+}
+
+function setSharePin(pin) {
+  _sharePin = pin || null;
+  const labelEl = document.getElementById("sharePinLabel");
+  const linkEl  = document.getElementById("sharePinMapLink");
+
+  if (pin && pin.lat != null && pin.lng != null) {
+    const text = pin.label ? pin.label : `${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}`;
+    labelEl.textContent = text;
+    linkEl.href = `https://www.google.com/maps?q=${pin.lat},${pin.lng}`;
+    linkEl.style.display = "inline-block";
+  } else {
+    labelEl.textContent = (pin && pin.label) ? pin.label : t("share_no_coords");
+    linkEl.style.display = "none";
+  }
+}
+
+async function resolveSharePin(raw) {
+  if (!raw) return;
+  try {
+    const headers = { "Content-Type": "application/json" };
+    if (driverSessionToken) headers.Authorization = "Bearer " + driverSessionToken;
+    const res = await fetch(`${BASE_URL}/resolve-maps-link`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ url: /^https?:\/\//i.test(raw) ? raw : "", query: /^https?:\/\//i.test(raw) ? "" : raw })
+    });
+    if (!res.ok) return;
+    const json = await res.json();
+    if (json && json.lat != null && json.lng != null) {
+      setSharePin({ lat: Number(json.lat), lng: Number(json.lng), label: json.label || _sharePin?.label || null });
+      renderShareDoList();
+    }
+  } catch (_) { /* leave pin empty — Save stays blocked */ }
+}
+
+async function openShareSheet(raw) {
+  const sheet = document.getElementById("shareSheet");
+  if (!sheet) return;
+  if (!currentDriverId) {
+    try { localStorage.setItem(SHARE_PENDING_KEY, JSON.stringify({ raw: raw || "", at: Date.now() })); } catch (_) {}
+    showToast(t("authenticate_first"));
+    return;
+  }
+
+  _shareSelectedId = null;
+  _sharePhotoBlob  = null;
+  document.getElementById("shareConfirmForm").style.display = "none";
+  document.getElementById("shareDoSearch").value = "";
+  document.getElementById("sharePastePanel").style.display = "none";
+
+  const parsed = raw ? parseMapsLink(raw) : null;
+  if (parsed && parsed.lat != null) {
+    setSharePin(parsed);
+  } else {
+    setSharePin(parsed ? { lat: null, lng: null, label: parsed.label || null } : null);
+    if (raw) resolveSharePin(raw);
+    document.getElementById("sharePastePanel").style.display = "block";
+    const pasteInput = document.getElementById("sharePasteInput");
+    if (pasteInput) pasteInput.value = raw || "";
+  }
+
+  sheet.style.display = "block";
+  await loadShareDeliveries();
+}
+
+function closeShareSheet() {
+  document.getElementById("shareSheet").style.display = "none";
+  _shareSelectedId = null;
+  _sharePhotoBlob  = null;
+}
+
+function applyPastedShare() {
+  const raw = (document.getElementById("sharePasteInput")?.value || "").trim();
+  if (!raw) return;
+  const parsed = parseMapsLink(raw);
+  if (parsed && parsed.lat != null) {
+    setSharePin(parsed);
+    document.getElementById("sharePastePanel").style.display = "none";
+  } else {
+    setSharePin({ lat: null, lng: null, label: parsed?.label || null });
+    resolveSharePin(raw);
+    document.getElementById("sharePastePanel").style.display = "none";
+  }
+}
+
+async function loadShareDeliveries() {
+  const listEl = document.getElementById("shareDoList");
+  if (listEl) listEl.innerHTML = `<div class="empty-state" style="padding:24px 0;"><p>${t("refreshing")}</p></div>`;
+
+  let data = null;
+  if (isOnline()) {
+    try {
+      const headers = {};
+      if (driverSessionToken) headers.Authorization = "Bearer " + driverSessionToken;
+      const res = await fetch(`${BASE_URL}/delivery-list-active?include_delivered=1`, { headers });
+      if (res.ok) data = await res.json();
+    } catch (_) {}
+  }
+  if (!data) {
+    const cached = (allDeliveriesData && allDeliveriesData.length) ? allDeliveriesData : (getCachedDeliveries() || []);
+    data = cached.map(d => ({
+      id: d.id,
+      customer_name: d.customer_name || "",
+      phone: d.phone || "",
+      address: d.address || "",
+      area: d.area || "",
+      product_name: d.product_name || "",
+      status: d.status || "",
+      priority: d.priority || "normal",
+      assigned_driver_id: d.assigned_driver_id || "",
+      assigned_driver_name: d.assigned_driver_name || "",
+      delivered_location: d.delivered_location || null
+    }));
+  }
+
+  _shareList = data || [];
+  renderShareDoList();
+}
+
+function shareDistanceM(aLat, aLng, bLat, bLng) {
+  const R = 6371000;
+  const toRad = d => d * Math.PI / 180;
+  const dLat = toRad(bLat - aLat);
+  const dLng = toRad(bLng - aLng);
+  const s = Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(s));
+}
+
+function renderShareDoList() {
+  const listEl = document.getElementById("shareDoList");
+  if (!listEl) return;
+
+  const q = (document.getElementById("shareDoSearch")?.value || "").toLowerCase().trim();
+  let rows = _shareList.slice();
+
+  if (q) {
+    rows = rows.filter(d =>
+      (d.customer_name || "").toLowerCase().includes(q) ||
+      (d.phone || "").includes(q) ||
+      (d.area || "").toLowerCase().includes(q) ||
+      (d.address || "").toLowerCase().includes(q) ||
+      (d.product_name || "").toLowerCase().includes(q)
+    );
+  }
+
+  // Open DOs first (those can be completed), own driver before others, then
+  // nearest to the shared pin. Delivered DOs stay available for corrections.
+  const pin = _sharePin;
+  const distToPin = (d) => {
+    if (!pin || pin.lat == null) return Infinity;
+    const lat = d.delivered_location?.lat ?? parseFloat(d.lat);
+    const lng = d.delivered_location?.lng ?? parseFloat(d.lng);
+    if (!isFinite(lat) || !isFinite(lng)) return Infinity;
+    return shareDistanceM(pin.lat, pin.lng, lat, lng);
+  };
+  const rank = (d) => {
+    const active = ["pending", "booked", "loaded"].includes(String(d.status || "").toLowerCase()) ? 0 : 2;
+    const mine = d.assigned_driver_id && d.assigned_driver_id === currentDriverId ? 0 : 1;
+    return active + mine;
+  };
+  rows.sort((a, b) => rank(a) - rank(b) || distToPin(a) - distToPin(b) || String(a.customer_name || "").localeCompare(String(b.customer_name || "")));
+
+  if (rows.length === 0) {
+    listEl.innerHTML = `<div class="empty-state" style="padding:28px 0;"><div class="icon">📭</div><p>${t("share_no_dos")}</p></div>`;
+    return;
+  }
+
+  listEl.innerHTML = rows.map(d => {
+    const dist = (pin && pin.lat != null && Number.isFinite(shareDistanceM(pin.lat, pin.lng, parseFloat(d.delivered_location?.lat ?? d.lat), parseFloat(d.delivered_location?.lng ?? d.lng))))
+      ? shareDistanceM(pin.lat, pin.lng, parseFloat(d.delivered_location?.lat ?? d.lat), parseFloat(d.delivered_location?.lng ?? d.lng)) / 1000
+      : null;
+    const distText = dist != null && isFinite(dist) ? (dist < 1 ? `${Math.round(dist * 1000)} m` : `${dist.toFixed(1)} km`) : "";
+    const mine = d.assigned_driver_id && d.assigned_driver_id === currentDriverId;
+    return `<button type="button" class="share-row${_shareSelectedId === d.id ? " selected" : ""}" onclick="selectShareDo('${String(d.id).replace(/'/g, "\\'")}')">
+      <div class="share-row-main">
+        <div class="share-row-name">${mine ? "⭐ " : ""}${escHtml(d.customer_name || "—")}</div>
+        <div class="share-row-sub">${escHtml([d.area, d.product_name].filter(Boolean).join(" · ") || d.address || "—")}</div>
+      </div>
+      <div class="share-row-right">
+        <span class="badge badge-${escHtml(d.status || "pending")}">${statusLabel(d.status)}</span>
+        ${distText ? `<span class="share-row-dist">${distText}</span>` : ""}
+      </div>
+    </button>`;
+  }).join("");
+}
+
+function filterShareDoList() { renderShareDoList(); }
+
+function _localDatetimeValue(d) {
+  const p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function selectShareDo(id) {
+  _shareSelectedId = id;
+  _sharePhotoBlob = null;
+  renderShareDoList();
+
+  const d = _shareList.find(x => String(x.id) === String(id));
+  if (!d) return;
+  const status = String(d.status || "").toLowerCase();
+  const canMark = ["pending", "booked", "loaded"].includes(status);
+  const formEl = document.getElementById("shareConfirmForm");
+
+  formEl.innerHTML = `
+    <div style="margin-top:6px;padding-top:14px;border-top:1px solid var(--border);">
+      <div style="font-size:15px;font-weight:800;">${escHtml(d.customer_name || "—")}</div>
+      <div style="font-size:12px;color:var(--on-surface-variant);margin-top:2px;">${escHtml(d.address || "—")}</div>
+      <div style="font-size:12px;margin-top:6px;color:${canMark ? "var(--tertiary)" : "var(--on-surface-variant)"};">
+        ${canMark ? t("share_completing") : t("share_updating")}
+      </div>
+
+      <label class="share-field-label">${t("share_time")}</label>
+      <input type="datetime-local" class="share-input" id="shareDeliveredAt" value="${_localDatetimeValue(new Date())}" style="color-scheme: dark;">
+
+      <label class="share-field-label">${t("share_photo")}</label>
+      <input type="file" id="sharePhotoInput" accept="image/*" class="share-input" style="padding:12px 14px;height:auto;" onchange="onSharePhotoPick(event)">
+
+      ${canMark ? `<div class="share-toggle-row">
+        <label for="shareMarkDelivered">${t("share_mark_delivered")}</label>
+        <input type="checkbox" id="shareMarkDelivered" checked>
+      </div>` : ""}
+
+      <button class="share-save-btn" id="shareSaveBtn" onclick="saveSharedLocation()">${t("share_save")}</button>
+    </div>`;
+  formEl.style.display = "block";
+  formEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+async function onSharePhotoPick(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) { _sharePhotoBlob = null; return; }
+  if (!/^image\//.test(file.type)) { showToast(t("only_images")); event.target.value = ""; return; }
+  try {
+    _sharePhotoBlob = await compressImage(file);
+  } catch (_) {
+    _sharePhotoBlob = file;
+  }
+}
+
+async function saveSharedLocation() {
+  if (!_shareSelectedId) return;
+  if (!_sharePin || _sharePin.lat == null || _sharePin.lng == null) {
+    showToast(t("share_no_coords"));
+    return;
+  }
+
+  const d = _shareList.find(x => String(x.id) === String(_shareSelectedId));
+  const status = String(d?.status || "").toLowerCase();
+  const canMark = ["pending", "booked", "loaded"].includes(status);
+  const toggle = document.getElementById("shareMarkDelivered");
+  const markDelivered = canMark && toggle ? toggle.checked : false;
+
+  const dtVal = document.getElementById("shareDeliveredAt")?.value;
+  const deliveredMs = dtVal ? new Date(dtVal).getTime() : Date.now();
+  const safeDeliveredMs = Number.isFinite(deliveredMs) ? deliveredMs : Date.now();
+  const label = _sharePin.label || "";
+
+  const btn = document.getElementById("shareSaveBtn");
+  if (btn) { btn.disabled = true; btn.textContent = t("submitting"); }
+
+  const offline = !isOnline();
+  if (offline) {
+    if (_sharePhotoBlob) {
+      await savePhotoToIdb(photoIdbKey(_shareSelectedId, "attach_location"), _sharePhotoBlob);
+    }
+    addOfflineAction(_shareSelectedId, "attach_location", {
+      gps: { lat: _sharePin.lat, lng: _sharePin.lng },
+      delivered_at: safeDeliveredMs,
+      mark_delivered: markDelivered,
+      address: label,
+      driver_id: currentDriverId,
+      pin: currentDriverPin
+    });
+    showToast(t("share_offline"));
+    closeShareSheet();
+    return;
+  }
+
+  try {
+    const formData = new FormData();
+    formData.append("lat", String(_sharePin.lat));
+    formData.append("lng", String(_sharePin.lng));
+    formData.append("delivered_at", String(safeDeliveredMs));
+    formData.append("mark_delivered", markDelivered ? "true" : "false");
+    if (label) formData.append("address", label);
+    if (_sharePhotoBlob) formData.append("photo", _sharePhotoBlob, "shared.jpg");
+
+    const headers = {};
+    if (driverSessionToken) {
+      headers.Authorization = "Bearer " + driverSessionToken;
+    } else if (currentDriverId && currentDriverPin) {
+      formData.append("_offline_sync", "true");
+      formData.append("driver_id", currentDriverId);
+      formData.append("pin", currentDriverPin);
+    }
+
+    const res = await fetch(`${BASE_URL}/delivery/${_shareSelectedId}/attach-shared-proof`, {
+      method: "POST",
+      headers,
+      body: formData
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (btn) { btn.disabled = false; btn.textContent = t("share_save"); }
+      showToast("❌ " + (json?.error || t("update_failed")));
+      return;
+    }
+
+    if (d) {
+      d.delivered_location = { lat: _sharePin.lat, lng: _sharePin.lng };
+      d.status = json.status || d.status;
+    }
+    showToast(t("share_saved"));
+    closeShareSheet();
+    silentRefresh();
+  } catch (err) {
+    if (btn) { btn.disabled = false; btn.textContent = t("share_save"); }
+    showToast(t("err_network"));
   }
 }
 
@@ -5307,6 +5820,7 @@ if (!IS_IOS) {
 /* ═══════════════════════════════════════
    INIT
  ═══════════════════════════════════════ */
+captureIncomingShare();
 loadDrivers();
 
 if (!isOnline()) {

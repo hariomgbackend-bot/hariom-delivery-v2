@@ -3535,6 +3535,264 @@ app.get("/delivery/:id", authenticate, async (req, res) => {
   }
 });
 
+/* ════════════════════════════════════════════════
+   SHARED LOCATION (WhatsApp / Maps "Open with")
+   ─ GET  /delivery-list-active      slim list for the attach sheet
+   ─ POST /delivery/:id/attach-shared-proof
+   ─ POST /resolve-maps-link         short links + place names
+   ════════════════════════════════════════════════ */
+
+function parseLatLngPair(str) {
+  const m = String(str || "").match(/(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)/);
+  if (!m) return null;
+  const lat = parseFloat(m[1]);
+  const lng = parseFloat(m[2]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lat, lng };
+}
+
+function extractCoordsFromMapsUrl(raw) {
+  if (!raw) return null;
+  let text = String(raw).trim();
+  try { text = decodeURIComponent(text); } catch { /* keep as-is */ }
+
+  // geo:lat,lng?q=lat,lng(label) — WhatsApp sends geo:0,0?q=<lat>,<lng>
+  let m = text.match(/geo:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/i);
+  if (m) {
+    let lat = parseFloat(m[1]), lng = parseFloat(m[2]);
+    if (lat === 0 && lng === 0) {
+      const qm = text.match(/[?&]q=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+      if (qm) { lat = parseFloat(qm[1]); lng = parseFloat(qm[2]); }
+    }
+    if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0)) {
+      const lbl = text.match(/[?&]q=[^&]*?\(([^)]+)\)/);
+      return { lat, lng, label: lbl ? lbl[1] : null };
+    }
+  }
+  // ...!3d<lat>!4d<lng>...
+  m = text.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
+  if (m) return { lat: parseFloat(m[1]), lng: parseFloat(m[2]), label: null };
+  // .../@<lat>,<lng>,<zoom>...
+  m = text.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+  if (m) return { lat: parseFloat(m[1]), lng: parseFloat(m[2]), label: null };
+
+  // Query params: q / query / ll / center / destination
+  try {
+    const u = new URL(text);
+    for (const key of ["q", "query", "ll", "center", "destination", "daddr"]) {
+      const v = u.searchParams.get(key);
+      if (!v) continue;
+      const pair = parseLatLngPair(v);
+      if (pair) return { ...pair, label: null };
+    }
+    // Place-name search — return the label so the caller can geocode it.
+    const q = u.searchParams.get("q") || u.searchParams.get("query");
+    if (q && !parseLatLngPair(q)) return { lat: null, lng: null, label: q };
+  } catch { /* not a URL */ }
+
+  const pair = parseLatLngPair(text);
+  if (pair) return { ...pair, label: null };
+  return null;
+}
+
+app.get("/delivery-list-active", readLimiter, authenticate, authorize(["driver", "admin", "accountant"]), async (req, res) => {
+  try {
+    const includeDelivered = req.query.include_delivered === "1";
+    const found = new Map();
+
+    const activeConstraints = [];
+    addStoreFilter(activeConstraints, req.user);
+    const activeSnap = await getDocs(query(
+      collection(db, "deliveries"),
+      ...activeConstraints,
+      where("status", "in", ["pending", "booked", "loaded"]),
+      limit(300)
+    ));
+    activeSnap.docs.forEach(d => found.set(d.id, d.data()));
+
+    if (includeDelivered) {
+      const doneConstraints = [];
+      addStoreFilter(doneConstraints, req.user);
+      if (req.user.role === "driver" && req.user.driver_id) {
+        doneConstraints.push(where("assigned_driver_id", "==", req.user.driver_id));
+      }
+      try {
+        const doneSnap = await getDocs(query(
+          collection(db, "deliveries"),
+          ...doneConstraints,
+          where("status", "==", "delivered"),
+          limit(100)
+        ));
+        doneSnap.docs.forEach(d => found.set(d.id, d.data()));
+      } catch (err) {
+        // Non-fatal: the active list is still useful without delivered DOs.
+        console.warn("/delivery-list-active delivered query failed:", err.message);
+      }
+    }
+
+    const list = [...found.entries()].map(([id, d]) => ({
+      id,
+      customer_name: d.customer_name || "",
+      phone: d.phone || "",
+      address: d.address || "",
+      area: d.area || "",
+      product_name: d.product_name || "",
+      status: d.status || "",
+      priority: d.priority || "normal",
+      estimated_delivery_time: d.estimated_delivery_time || "",
+      assigned_driver_id: d.assigned_driver_id || "",
+      assigned_driver_name: d.assigned_driver_name || "",
+      delivered_location: d.delivered_location || null,
+      delivered_timestamp: d.delivered_timestamp
+        ? (d.delivered_timestamp.toMillis ? d.delivered_timestamp.toMillis() : d.delivered_timestamp)
+        : null,
+      created_timestamp: d.created_timestamp?.toMillis ? d.created_timestamp.toMillis() : 0
+    }));
+
+    list.sort((a, b) => (b.created_timestamp || 0) - (a.created_timestamp || 0));
+    res.json(list);
+  } catch (error) {
+    console.error("/delivery-list-active error:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post("/delivery/:id/attach-shared-proof", upload.single("photo"), offlineSyncAuth, async (req, res) => {
+  try {
+    const refDoc = doc(db, "deliveries", req.params.id);
+    const snap = await getDoc(refDoc);
+    if (!snap.exists()) return res.status(404).json({ error: "Delivery not found" });
+    const delivery = snap.data();
+
+    if (!req.user.isSuperAdmin && req.user.storeId && delivery.storeId && delivery.storeId !== req.user.storeId) {
+      return res.status(403).json({ error: "Store access denied" });
+    }
+
+    const latRaw = req.body.lat;
+    const lngRaw = req.body.lng;
+    const lat = Number(latRaw);
+    const lng = Number(lngRaw);
+    if (latRaw === undefined || latRaw === "" || lngRaw === undefined || lngRaw === "" ||
+        !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return res.status(400).json({ error: "Valid lat and lng are required" });
+    }
+
+    // Delivery time: accept ms epoch or ISO; clamp to [now-30d, now+24h].
+    let deliveredMs = NaN;
+    if (req.body.delivered_at !== undefined && req.body.delivered_at !== "") {
+      const raw = String(req.body.delivered_at);
+      deliveredMs = /^\d+$/.test(raw) ? Number(raw) : new Date(raw).getTime();
+    }
+    if (!Number.isFinite(deliveredMs) || deliveredMs <= 0 ||
+        deliveredMs > Date.now() + 24 * 60 * 60 * 1000 ||
+        deliveredMs < Date.now() - 30 * 24 * 60 * 60 * 1000) {
+      deliveredMs = Date.now();
+    }
+
+    // Resolve the human name — driver JWTs carry only the id.
+    let actorId = req.user.driver_id || req.user.staff_id || req.user.id || req.user.uid || null;
+    let actorName = req.user.name || req.user.username || req.user.email || "";
+    if (req.user.role === "driver" && req.user.driver_id) {
+      try {
+        const dSnap = await getDoc(doc(db, "drivers", req.user.driver_id));
+        if (dSnap.exists() && dSnap.data().driver_name) actorName = dSnap.data().driver_name;
+      } catch { /* keep fallback */ }
+    }
+    if (!actorName) actorName = req.user.role === "driver" ? "Driver" : "Staff";
+
+    let photoUrl = null;
+    if (req.file) {
+      const photoRef = ref(storage, "delivery_proofs_delivered/" + Date.now() + "_shared_" + req.params.id);
+      await uploadBytes(photoRef, req.file.buffer, { contentType: req.file.mimetype });
+      photoUrl = await getDownloadURL(photoRef);
+    }
+
+    const currentStatus = String(delivery.status || "").toLowerCase();
+    const markDelivered = String(req.body.mark_delivered || "") === "true";
+    const canPromote = ["pending", "booked", "loaded"].includes(currentStatus);
+    const nextStatus = markDelivered && canPromote ? "delivered" : currentStatus;
+
+    const update = {
+      delivered_location: { lat, lng },
+      delivered_timestamp: Timestamp.fromMillis(deliveredMs),
+      location_source: "shared_maps",
+      proof_source: "whatsapp_share",
+      delivered_by_id: actorId,
+      delivered_by_name: actorName,
+      ...(markDelivered && canPromote && { status: "delivered" }),
+      ...(photoUrl && { photo_delivered_url: photoUrl }),
+      ...(req.body.address && { shared_location_label: String(req.body.address).slice(0, 300) })
+    };
+
+    await updateDoc(refDoc, update);
+    invalidateDeliveriesCache();
+    logActivity({
+      action: "attach_shared_proof",
+      entityType: "delivery",
+      entityId: req.params.id,
+      label: delivery.customer_name || delivery.phone || "",
+      details: `Shared location attached (${lat.toFixed(5)}, ${lng.toFixed(5)})` +
+        (photoUrl ? " + photo" : "") + (nextStatus !== currentStatus ? " — marked delivered" : ""),
+      req
+    });
+
+    res.json({ success: true, status: nextStatus });
+  } catch (error) {
+    console.error("/attach-shared-proof error:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post("/resolve-maps-link", readLimiter, authenticate, async (req, res) => {
+  try {
+    const rawUrl = String(req.body?.url || "").trim();
+    const rawQuery = String(req.body?.query || "").trim();
+    const raw = rawUrl || rawQuery;
+    if (!raw) return res.status(400).json({ error: "url or query required" });
+
+    let parsed = extractCoordsFromMapsUrl(raw);
+
+    // Short links (maps.app.goo.gl / goo.gl / g.co) carry no coords until
+    // resolved. Only these known hosts are fetched — never arbitrary URLs.
+    if (!parsed || parsed.lat == null) {
+      let host = "";
+      try { host = new URL(raw).hostname.toLowerCase(); } catch { /* not a URL */ }
+      const isShortHost = /^(maps\.app\.goo\.gl|goo\.gl|g\.co)$/i.test(host);
+      if (isShortHost) {
+        try {
+          const resp = await fetch(raw, { redirect: "follow", signal: AbortSignal.timeout(6000) });
+          if (resp.url && resp.url !== raw) {
+            parsed = extractCoordsFromMapsUrl(resp.url) || parsed;
+          }
+        } catch (err) {
+          console.warn("/resolve-maps-link fetch failed:", err.message);
+        }
+      }
+    }
+
+    // Place-name only → geocode via the existing Places service.
+    if ((!parsed || parsed.lat == null) && (parsed?.label || rawQuery)) {
+      try {
+        const place = await searchPlace(parsed?.label || rawQuery);
+        if (place && Number.isFinite(place.latitude) && Number.isFinite(place.longitude)) {
+          return res.json({ lat: place.latitude, lng: place.longitude, label: place.name || place.address || raw });
+        }
+      } catch (err) {
+        console.warn("/resolve-maps-link geocode failed:", err.message);
+      }
+    }
+
+    if (!parsed || parsed.lat == null) {
+      return res.status(422).json({ error: "Could not extract coordinates" });
+    }
+    res.json({ lat: parsed.lat, lng: parsed.lng, label: parsed.label || null });
+  } catch (error) {
+    console.error("/resolve-maps-link error:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 app.put("/delivery/:id", authenticate, async (req, res) => {
   const refDoc = doc(db, "deliveries", req.params.id);
   const snap = await getDoc(refDoc);
