@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <g fill="none" stroke="#15803D" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="5.5" y="8" width="43" height="32" rx="5.5"/>
+    <path d="M22 47h10M27 40v7"/>
+  </g>
+  <path d="M22 17.5v13l11-6.5z" fill="#15803D"/>
+  <circle cx="46" cy="44.5" r="16" fill="#16A34A" stroke="#DCFCE7" stroke-width="2.5"/>
+  <!-- screwdriver: distinct handle and shaft -->
+  <g transform="translate(46 44.5) rotate(-43)">
+    <path d="M-2.2-12.5 L2.2-12.5 L2.2 8.5 L-2.2 8.5 Z" fill="#15803D"/>
+    <path d="M-5.5-17.5 Q-5.5-21 0-21 Q5.5-21 5.5-17.5 L3.5-12.5 H-3.5 Z" fill="#15803D"/>
+    <path d="M-2.2 8.5 L2.2 8.5 L0 13 Z" fill="#15803D"/>
+  </g>
+  <!-- wrench: open jaw, neck, ring handle -->
+  <g transform="translate(46 44.5) rotate(43)" fill="none" stroke="#15803D" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M-7.5-19.5 A8 8 0 0 0 3.5-8.5 L-1.5-3.5 L-10.5 5.5"/>
+    <circle cx="-13" cy="8" r="4.2"/>
+    <path d="M-10-11 L-1.5-3.5"/>
+  </g>
+</svg>

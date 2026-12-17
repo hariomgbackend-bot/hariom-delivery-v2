@@ -363,6 +363,34 @@
       text-transform: uppercase;
       letter-spacing: 0.5px;
     }
+    /* ════ DEMO-INSTALL (D-I) BADGE ════ */
+    .di-badge {
+      background: none; border: none; padding: 0; margin-left: 6px;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+      vertical-align: middle; line-height: 0; flex-shrink: 0; transition: transform 0.1s ease;
+    }
+    .di-badge img { display: block; width: 32px; height: 32px; position: relative; z-index: 1; }
+    .di-badge:hover { transform: scale(1.05); }
+    .di-active { cursor: default; }
+    .di-pending:hover img { opacity: 0.85; }
+
+    /* Outline that hugs the icon's own silhouette: green when raised, grey when not */
+    .di-active img {
+      filter:
+        drop-shadow(1.5px 1.5px 0 #22c55e)
+        drop-shadow(-1.5px 1.5px 0 #22c55e)
+        drop-shadow(1.5px -1.5px 0 #22c55e)
+        drop-shadow(-1.5px -1.5px 0 #22c55e)
+        drop-shadow(0 0 3px rgba(34,197,94,0.45));
+    }
+    .di-pending img {
+      filter:
+        drop-shadow(1.5px 1.5px 0 #94a3b8)
+        drop-shadow(-1.5px 1.5px 0 #94a3b8)
+        drop-shadow(1.5px -1.5px 0 #94a3b8)
+        drop-shadow(-1.5px -1.5px 0 #94a3b8);
+    }
+
     /* Status initial badge — same badge colour, breathing, rating halo */
     .badge-letter {
       width: 34px; height: 34px; padding: 0;
@@ -1009,6 +1037,102 @@
     [data-theme="light"] .store-chip.chip-all { background: rgba(148,163,184,0.08); border-color: rgba(148,163,184,0.14); color: #475569; }
     [data-theme="light"] .store-chip.chip-all .chip-dot { background: linear-gradient(135deg,#94a3b8,#cbd5e1); }
 
+    /* ════ QUOTATION MODULE ════ */
+    .ntprod-wrap { position: relative; }
+    .ntprod-drop {
+      display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 60;
+      background: var(--surface-container-highest); border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.3); max-height: 180px; overflow-y: auto; margin-top: 3px;
+    }
+    .ntprod-item { padding: 9px 12px; font-size: 13px; cursor: pointer; color: var(--on-surface); }
+    .ntprod-item:hover { background: var(--surface-container-high); }
+    .qt-item-card {
+      background: var(--surface-container); border: 1px solid rgba(173,198,255,0.06);
+      border-radius: 12px; padding: 10px; margin-bottom: 8px;
+    }
+    .qt-field-row { display: flex; gap: 8px; align-items: flex-end; }
+    .qt-label {
+      display: block; font-size: 10px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.6px; color: var(--outline); margin-bottom: 4px;
+    }
+    .qt-remove-btn {
+      background: rgba(255,180,171,0.1); color: var(--error); border: none;
+      border-radius: 8px; padding: 10px 12px; font-size: 14px; cursor: pointer; flex-shrink: 0;
+    }
+    .qt-total-row {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 15px; font-weight: 800; padding: 12px 14px;
+      background: var(--surface-container); border-radius: 12px; margin: 10px 0;
+    }
+    .qt-history-card {
+      background: var(--surface-container); border: 1px solid rgba(173,198,255,0.06);
+      border-radius: 12px; padding: 12px 14px; margin-bottom: 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .qt-history-card .qh-title { font-size: 13px; font-weight: 800; color: var(--on-surface); }
+    .qt-history-card .qh-sub { font-size: 11px; color: var(--on-surface-variant); margin-top: 2px; }
+    .qt-badge-sent {
+      font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 10px;
+      background: rgba(78,222,163,0.15); color: #4edea3; border: 1px solid rgba(78,222,163,0.3);
+    }
+    .qt-badge-unsent {
+      font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 10px;
+      background: rgba(255,179,0,0.15); color: #fbbf24; border: 1px solid rgba(255,179,0,0.3);
+    }
+
+    /* ── QUOTATION: A4 letterhead sheet ── */
+    #quotePrint { display: none; }
+    #quotePrint.quote-open {
+      display: block; position: fixed; inset: 0; z-index: 1200;
+      overflow: auto; background: rgba(0,0,0,0.86); padding: 14px;
+    }
+    .quote-bar { display: flex; gap: 10px; justify-content: center; margin-bottom: 12px; }
+    .quote-bar button {
+      padding: 11px 20px; border: none; border-radius: 10px;
+      font-family: 'Inter', sans-serif; font-size: 14px; font-weight: 700; cursor: pointer;
+    }
+    .a4-print-sheet {
+      width: 210mm; min-height: 297mm; box-sizing: border-box; margin: 0 auto;
+      background: #fff; color: #111; padding: 13mm; font-family: 'Inter', sans-serif;
+      font-size: 12px; line-height: 1.45; box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+    }
+    .a4-print-sheet h1 { margin: 0; font-size: 22px; letter-spacing: -0.4px; color: #0b2a5b; }
+    .a4-print-sheet table { width: 100%; border-collapse: collapse; }
+    .a4-print-sheet th {
+      background: #0b2a5b; color: #fff; padding: 8px 10px; text-align: left;
+      font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px;
+    }
+    .a4-print-sheet td { padding: 8px 10px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+    .a4-print-sheet .num { text-align: right; white-space: nowrap; }
+    .qp-head {
+      display: flex; justify-content: space-between; gap: 14px; align-items: flex-start;
+      border-bottom: 3px solid #0b2a5b; padding-bottom: 10px;
+    }
+    .qp-meta { text-align: right; font-size: 11px; color: #374151; }
+    .qp-party { display: flex; gap: 14px; margin: 14px 0; }
+    .qp-box { flex: 1; border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px; }
+    .qp-label { font-size: 9px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: 0.6px; }
+    .qp-totals { width: 62mm; margin: 10px 0 0 auto; }
+    .qp-totals div { display: flex; justify-content: space-between; padding: 4px 0; }
+    .qp-grand { border-top: 2px solid #0b2a5b; padding-top: 6px !important; font-weight: 800; font-size: 14px; color: #0b2a5b; }
+    .qp-terms { margin-top: 16px; padding-top: 10px; border-top: 1px dashed #d1d5db; font-size: 10px; color: #374151; }
+    .qp-sign { margin-top: 22px; text-align: right; font-size: 10px; color: #374151; }
+
+    @media print {
+      @page { size: A4 portrait; margin: 0; }
+      body.quote-printing > * { display: none !important; }
+      body.quote-printing > #quotePrint { display: block !important; }
+      body.quote-printing #quotePrint {
+        position: static !important; inset: auto !important;
+        overflow: visible !important; background: #fff !important; padding: 0 !important;
+      }
+      .no-print { display: none !important; }
+      .a4-print-sheet {
+        width: 210mm !important; margin: 0 !important; box-shadow: none !important;
+        break-after: page; page-break-after: always;
+        -webkit-print-color-adjust: exact; print-color-adjust: exact;
+      }
+    }
 
   </style>
 </head>
@@ -1064,6 +1188,10 @@
     <button class="btn" onclick="openSalesPopup()"
       style="display:flex;align-items:center;gap:6px;padding:9px 16px;background:rgba(245,158,11,0.1);color:#f59e0b;border:1px solid rgba(245,158,11,0.25);border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;font-family:'Inter',sans-serif;">
       🏷️ Sales <span id="salesCount" style="font-size:11px;opacity:0.8;"></span>
+    </button>
+    <button class="btn" onclick="openQuotationPopup()"
+      style="display:flex;align-items:center;gap:6px;padding:9px 16px;background:rgba(173,198,255,0.1);color:var(--primary);border:1px solid rgba(173,198,255,0.25);border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;font-family:'Inter',sans-serif;">
+      🧾 Quotation
     </button>
     <div style="display:flex;gap:14px;align-items:center;font-size:12px;font-weight:700;color:var(--on-surface-variant);margin-left:auto;flex-wrap:wrap;" title="DOs created today, by source">
       <span>Today's DOs:</span>
@@ -3924,11 +4052,20 @@ function toggleBooked() {
   });
 }
 
-function installFlag(d) {
+function installBadge(d) {
   if (d.installation_ticket_status) {
-    return `<span style="display:inline-block;margin-left:4px;padding:1px 7px;border-radius:6px;font-size:10px;font-weight:800;background:rgba(22,163,74,0.12);color:#16a34a;border:1px solid rgba(22,163,74,0.35);white-space:nowrap;" title="Demo-installation ticket raised (${escHtml(d.installation_ticket_status)})">D-I</span>`;
+    return `<button type="button" class="di-badge di-active" title="Demo Installation Request Raised" aria-label="D-I Raised">
+  <img src="/icons/demo_install_icon_pack/demo-install-active-64.png" width="32" height="32" alt="D-I Raised" decoding="async">
+</button>`;
   }
-  return `<span style="display:inline-block;margin-left:4px;padding:1px 7px;border-radius:6px;font-size:10px;font-weight:800;background:rgba(100,116,139,0.12);color:var(--outline);border:1px solid rgba(100,116,139,0.28);white-space:nowrap;" title="No demo-installation ticket raised yet">D-I</span>`;
+  return `<button type="button" class="di-badge di-pending" title="Demo Installation Not Requested" aria-label="Raise D-I Pending"
+    onclick="event.stopPropagation();openViewPopup('${escHtml(d.id || "")}')">
+  <img src="/icons/demo_install_icon_pack/demo-install-inactive-64.png" width="32" height="32" alt="D-I Not Requested" decoding="async">
+</button>`;
+}
+
+function installFlag(d) {
+  return installBadge(d);
 }
 
 function makeDeliveryRow(d, i, phonePositions) {
@@ -3963,7 +4100,7 @@ function makeDeliveryRow(d, i, phonePositions) {
     <td style="white-space:nowrap;font-size:12px;color:var(--muted);">${formatCreated(d.created_timestamp)}</td>
     <td>${escHtml(d.customer_name)}${batchTag}${d.previous_failures>0?` <span style="display:inline-block;margin-left:4px;padding:1px 7px;border-radius:10px;font-size:10px;font-weight:700;background:rgba(255,180,171,0.15);color:var(--error);">⚠ Prev. Failed</span>`:""}</td>
     <td><a class='phone-link' href='tel:${escHtml(d.phone)}'>${escHtml(d.phone)}</a></td>
-    <td>${escHtml(d.product_name)}${installFlag(d)}</td>
+    <td><div style="display:flex;align-items:flex-start;gap:0;min-width:0;"><span style="flex:1 1 auto;min-width:0;">${escHtml(d.product_name)}</span>${installFlag(d)}</div></td>
     <td style="max-width:160px;"><span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px;font-size:12px;color:var(--muted);" title="${(d.address||'').replace(/"/g,'&quot;')}">${escHtml(d.address)||'—'}</span></td>
     <td>${d.delivery_mode === "porter" ? '📦 Porter' : (d.is_self_pickup ? '🏪 Self' : escHtml(d.assigned_driver_name) || '—')}</td>
     <td style="font-weight:500;white-space:nowrap;${overdue ? "border-bottom:1px dashed rgba(239,68,68,0.55);" : ""}"${overdue ? ' title="Overdue — ETA has passed"' : ""}>${formatDate(d.estimated_delivery_time)}</td>
@@ -4275,9 +4412,7 @@ function renderMobileCards(finalData, batchPhones, batchNumberMap, BATCH_PALETTE
         <div class="mob-card-badges">
           <span class="badge badge-${d.status}">${d.status}</span>
           ${d.priority === "urgent" ? `<span class="badge" style="background:rgba(255,180,171,0.15);color:var(--error);">🔥</span>` : ""}
-          ${d.installation_ticket_status
-            ? `<span style="display:inline-block;padding:2px 7px;border-radius:6px;font-size:10px;font-weight:700;background:rgba(22,163,74,0.12);color:#16a34a;border:1px solid rgba(22,163,74,0.35);" title="Demo-installation ticket raised (${escHtml(d.installation_ticket_status)})">✓ Demo-install</span>`
-            : `<span style="display:inline-block;padding:2px 7px;border-radius:6px;font-size:10px;font-weight:700;background:rgba(100,116,139,0.12);color:var(--outline);border:1px solid rgba(100,116,139,0.28);" title="No demo-installation ticket raised yet">Demo-install —</span>`}
+          ${installBadge(d)}
         </div>
       </div>
       <div class="mob-card-meta">
@@ -4335,9 +4470,7 @@ function renderMobileCardsSubset(finalData, container, opts) {
         <div class="mob-card-badges">
           <span class="badge badge-${d.status}">${d.status}</span>
           ${d.priority === "urgent" ? `<span class="badge" style="background:rgba(255,180,171,0.15);color:var(--error);">🔥</span>` : ""}
-          ${d.installation_ticket_status
-            ? `<span style="display:inline-block;padding:2px 7px;border-radius:6px;font-size:10px;font-weight:700;background:rgba(22,163,74,0.12);color:#16a34a;border:1px solid rgba(22,163,74,0.35);" title="Demo-installation ticket raised (${escHtml(d.installation_ticket_status)})">✓ Demo-install</span>`
-            : `<span style="display:inline-block;padding:2px 7px;border-radius:6px;font-size:10px;font-weight:700;background:rgba(100,116,139,0.12);color:var(--outline);border:1px solid rgba(100,116,139,0.28);" title="No demo-installation ticket raised yet">Demo-install —</span>`}
+          ${installBadge(d)}
         </div>
       </div>
       <div class="mob-card-meta">
@@ -7113,6 +7246,750 @@ function closeSaleViewPopup() {
 console.log("[tally-import] Module loaded ✓");
 </script>
 
+<script>
+/* ══════════════════════════════════════════
+   QUOTATION MODULE  (port of the staff panel's quotation flow)
+   Server endpoints: POST /quotations, GET /quotations,
+   POST /quotations/:id/sent — all allow the accountant role.
+   ══════════════════════════════════════════ */
+const QT_GST_RATE = 0.18;
+const QT_COMPANY  = { name: "Hari Om Electronics", gstin: "27AFJPC2223B1Z7" };
+const QT_TERMS = [
+  "Prices are inclusive of GST and are valid for 7 days from the date of this quotation.",
+  "Delivery and installation charges, if any, are not included unless stated above.",
+  "Warranty is as per the manufacturer's terms, serviced through authorised centres.",
+  "Goods once sold will not be taken back or exchanged."
+];
+const QT_STORE_DEFAULTS = {
+  Alandi:  { address: "Alandi Devachi, Datta Mandir Road, Near Cosmos Bank, Tal Khed Dist Pune 412105",  phone: "8177896218", altPhone: "9822632095" },
+  Dhanore: { address: "Dhanore Phata, Markal Road, PCS Chawk, Near HP Petrol Pump, Tal Khed Dist Pune 412105", phone: "8177896218", altPhone: "9822632095" }
+};
+let qtLeads = [];
+let qtItemCount = 0;
+let qtLastPayload = null;
+let qtHistory = [];
+let _qtJsPdfPromise = null;
+let _qtLogoPromise = null;
+
+function qtMoney(n) {
+  return "₹" + (Number(n) || 0).toLocaleString("en-IN");
+}
+
+function openQuotationPopup() {
+  document.getElementById("quotationPopup").classList.add("is-open");
+  if (!document.getElementById("qtItems").children.length) qtAddItem();
+  qtGstToggle();
+  qtLoadLeads();
+  qtLoadHistory();
+}
+
+function closeQuotationPopup() {
+  document.getElementById("quotationPopup").classList.remove("is-open");
+}
+
+async function qtLoadLeads() {
+  try {
+    const storeQ = selectedStore && selectedStore !== "all" ? `store=${encodeURIComponent(selectedStore)}` : "";
+    const res = await authFetch(`${BASE_URL}/leads${storeQ ? "?" + storeQ : ""}`);
+    if (res.ok) qtLeads = await res.json();
+  } catch (e) { qtLeads = []; }
+  qtFillLeadOptions();
+}
+
+function qtFillLeadOptions() {
+  const sel = document.getElementById("qtLeadSelect");
+  if (!sel) return;
+  const leads = Array.isArray(qtLeads) ? qtLeads : [];
+  sel.innerHTML = `<option value="">— Blank quotation —</option>` + leads.map(l =>
+    `<option value="${escHtml(l.id)}">${escHtml(l.customer_name || l.phone || "Lead")}${l.phone ? " · " + escHtml(l.phone) : ""}</option>`).join("");
+}
+
+function qtLoadLead() {
+  const id = document.getElementById("qtLeadSelect").value;
+  if (!id) { showToast("⚠ Pick a lead first"); return; }
+  const lead = (qtLeads || []).find(l => String(l.id) === String(id));
+  if (!lead) { showToast("⚠ Lead not found"); return; }
+
+  document.getElementById("qtName").value    = lead.customer_name || "";
+  document.getElementById("qtPhone").value   = lead.phone || "";
+  document.getElementById("qtAddress").value = lead.address || lead.area || "";
+
+  const items = Array.isArray(lead.products) ? lead.products : [];
+  document.getElementById("qtItems").innerHTML = "";
+  qtItemCount = 0;
+  items.forEach(p => qtAddItem({ productName: p.product_name || "", rate: p.quoted_price || "" }));
+  if (!document.getElementById("qtItems").children.length) qtAddItem();
+  qtRecalc();
+  showToast("✅ Lead loaded");
+}
+
+function qtGstEnabled() {
+  const cb = document.getElementById("qtGst");
+  return cb ? cb.checked : true;
+}
+
+function qtTotals(items, includeGst) {
+  const gst   = includeGst !== false;
+  const total = items.reduce((s, it) => s + Math.round((it.qty || 0) * (it.rate || 0)), 0);
+  if (!gst) return { total, taxable: total, cgst: 0, sgst: 0, includeGst: false };
+  const taxable = Math.round(total / (1 + QT_GST_RATE));
+  const tax     = total - taxable;
+  const cgst    = Math.round(tax / 2);
+  const sgst    = tax - cgst;
+  return { total, taxable, cgst, sgst, includeGst: true };
+}
+
+function qtTerms(includeGst) {
+  const terms = QT_TERMS.slice();
+  if (includeGst === false) {
+    terms[0] = "GST is not applicable on this quotation. Prices are valid for 7 days from the date of this quotation.";
+  }
+  return terms;
+}
+
+function qtGstToggle() {
+  const gst = qtGstEnabled();
+  document.querySelectorAll("#quotationPopup .qt-rate-label").forEach(el => {
+    el.textContent = gst ? "Rate ₹ (incl. GST)" : "Rate ₹";
+  });
+  const lbl = document.getElementById("qtTotalLabel");
+  if (lbl) lbl.textContent = gst ? "Total (incl. GST)" : "Total";
+  qtRecalc();
+}
+
+function qtRecalc() {
+  const el = document.getElementById("qtTotal");
+  if (el) el.textContent = qtMoney(qtTotals(qtCollect(), qtGstEnabled()).total);
+}
+
+function qtAddItem(prefill) {
+  const list = document.getElementById("qtItems");
+  const idx  = ++qtItemCount;
+  const row  = document.createElement("div");
+  row.className = "qt-item-card";
+  row.dataset.idx = idx;
+  row.innerHTML = `
+    <label class="qt-label">Product</label>
+    <div class="ntprod-wrap" style="margin-bottom:6px;">
+      <input id="qtprod_${idx}" placeholder="Search a product name…" autocomplete="off"
+        oninput="qtProdSearch(${idx}, this.value)" onfocus="qtProdSearch(${idx}, this.value)">
+      <div class="ntprod-drop" id="qtdrop_${idx}"></div>
+    </div>
+    <div class="qt-field-row">
+      <div style="width:70px;">
+        <label class="qt-label">Qty</label>
+        <input id="qtqty_${idx}" inputmode="numeric" value="1" oninput="qtRecalc()">
+      </div>
+      <div style="flex:1;">
+        <label class="qt-label qt-rate-label">${qtGstEnabled() ? "Rate ₹ (incl. GST)" : "Rate ₹"}</label>
+        <input id="qtrate_${idx}" inputmode="numeric" oninput="qtRecalc()">
+      </div>
+      <button type="button" class="qt-remove-btn" onclick="qtRemoveItem(${idx})">×</button>
+    </div>`;
+  list.appendChild(row);
+
+  if (prefill) {
+    if (prefill.productName) document.getElementById("qtprod_" + idx).value = prefill.productName;
+    if (prefill.rate)        document.getElementById("qtrate_" + idx).value = prefill.rate;
+  }
+}
+
+function qtRemoveItem(idx) {
+  const row = document.querySelector(`#qtItems .qt-item-card[data-idx="${idx}"]`);
+  if (!row) return;
+  if (document.getElementById("qtItems").children.length <= 1) {
+    showToast("⚠ At least one line is required");
+    return;
+  }
+  row.remove();
+  qtRecalc();
+}
+
+function qtProdSearch(idx, value) {
+  const drop = document.getElementById("qtdrop_" + idx);
+  if (!drop) return;
+  const q = String(value || "").trim().toUpperCase();
+  if (q.length < 2) { drop.style.display = "none"; drop.innerHTML = ""; return; }
+  const hits = (tallyProducts || []).filter(n => String(n).toUpperCase().includes(q)).slice(0, 10);
+  drop.innerHTML = hits.length
+    ? hits.map(n => `<div class="ntprod-item" data-qt-idx="${idx}" data-name="${escHtml(n)}">${escHtml(n)}</div>`).join("")
+    : `<div class="ntprod-item" style="color:var(--outline);cursor:default;">No match in the Tally list</div>`;
+  drop.style.display = "block";
+}
+
+function qtProdPick(idx, name) {
+  const input = document.getElementById("qtprod_" + idx);
+  if (input) input.value = name;
+  const drop = document.getElementById("qtdrop_" + idx);
+  if (drop) { drop.style.display = "none"; drop.innerHTML = ""; }
+  qtRecalc();
+}
+
+document.addEventListener("click", e => {
+  const item = e.target.closest(".ntprod-item");
+  if (item && item.dataset.name && item.dataset.qtIdx) { qtProdPick(item.dataset.qtIdx, item.dataset.name); return; }
+  if (!e.target.closest(".ntprod-wrap")) {
+    document.querySelectorAll("#quotationPopup .ntprod-drop").forEach(d => { d.style.display = "none"; });
+  }
+});
+
+function qtCollect() {
+  const items = [];
+  for (const row of document.getElementById("qtItems").children) {
+    const i = row.dataset.idx;
+    const g = id => document.getElementById(id);
+    items.push({
+      productName: g("qtprod_" + i)?.value.trim() || "",
+      qty:  Number(g("qtqty_" + i)?.value)  || 0,
+      rate: Number(g("qtrate_" + i)?.value) || 0
+    });
+  }
+  return items;
+}
+
+function qtStoreInfo() {
+  const sid  = (selectedStore && selectedStore !== "all") ? selectedStore : getDefaultStore();
+  const s    = (_stores || []).find(x => String(x.id) === String(sid)) || {};
+  const name = String(s.name || storeDisplayName(sid) || "").replace(/^Hari Om Electronics\s*-\s*/i, "");
+  const def  = QT_STORE_DEFAULTS[name] || {};
+  return {
+    name,
+    address:  s.address  || def.address  || "",
+    phone:    s.phone    || def.phone    || "",
+    altPhone: s.altPhone || def.altPhone || ""
+  };
+}
+
+function qtBuildSheet({ number, customer, items, totals, date }) {
+  const store = qtStoreInfo();
+  const gst   = totals.includeGst !== false;
+  const rows = items.map((it, i) => `
+    <tr>
+      <td>${i + 1}</td>
+      <td>${escHtml(it.productName || "—")}</td>
+      <td class="num">${it.qty}</td>
+      <td class="num">${qtMoney(it.rate)}</td>
+      <td class="num">${qtMoney(Math.round(it.qty * it.rate))}</td>
+    </tr>`).join("");
+
+  return `
+    <div class="qp-head">
+      <div style="display:flex;gap:12px;align-items:flex-start;">
+        <img src="/icons/hariom.ico" alt="" onerror="this.src='/icons/icon-192x192.png'"
+          style="width:58px;height:58px;object-fit:contain;border-radius:10px;">
+        <div>
+          <h1>${escHtml(QT_COMPANY.name)}</h1>
+          <div style="font-size:11px;color:#374151;margin-top:3px;font-weight:700;">${escHtml(store.name)} Branch</div>
+          <div style="font-size:11px;color:#374151;">${escHtml(store.address)}</div>
+          <div style="font-size:11px;color:#374151;">Ph: ${escHtml(store.phone)}${store.altPhone ? " / " + escHtml(store.altPhone) : ""}</div>
+          <div style="font-size:11px;color:#374151;">GSTIN: ${escHtml(QT_COMPANY.gstin)}</div>
+        </div>
+      </div>
+      <div class="qp-meta">
+        <div style="font-size:18px;font-weight:800;color:#0b2a5b;letter-spacing:0.5px;">QUOTATION</div>
+        <div style="margin-top:6px;"><b>No:</b> ${escHtml(number || "—")}</div>
+        <div><b>Date:</b> ${escHtml(date)}</div>
+        <div><b>Valid:</b> 7 days</div>
+      </div>
+    </div>
+
+    <div class="qp-party">
+      <div class="qp-box">
+        <div class="qp-label">Quotation for</div>
+        <div style="font-weight:700;margin-top:4px;">${escHtml(customer.name || "—")}</div>
+        ${customer.phone   ? `<div>Ph: ${escHtml(customer.phone)}</div>` : ""}
+        ${customer.address ? `<div>${escHtml(customer.address)}</div>` : ""}
+      </div>
+      <div class="qp-box">
+        <div class="qp-label">Prepared by</div>
+        <div style="margin-top:4px;">${escHtml(getUserNameFromToken() || "Accountant")}</div>
+        <div>${escHtml(store.name)} branch</div>
+      </div>
+    </div>
+
+    <table>
+      <thead><tr>
+        <th style="width:8mm;">#</th>
+        <th>Description</th>
+        <th class="num" style="width:16mm;">Qty</th>
+        <th class="num" style="width:28mm;">Rate</th>
+        <th class="num" style="width:30mm;">Amount</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+
+    <div class="qp-totals">
+      ${gst ? `
+      <div><span>Taxable value</span><span>${qtMoney(totals.taxable)}</span></div>
+      <div><span>CGST @ 9%</span><span>${qtMoney(totals.cgst)}</span></div>
+      <div><span>SGST @ 9%</span><span>${qtMoney(totals.sgst)}</span></div>` : ``}
+      <div class="qp-grand"><span>${gst ? "Total (incl. GST)" : "Total"}</span><span>${qtMoney(totals.total)}</span></div>
+    </div>
+
+    <div class="qp-terms">
+      <div class="qp-label" style="margin-bottom:4px;">Terms &amp; conditions</div>
+      ${qtTerms(totals.includeGst).map(t => `<div>• ${escHtml(t)}</div>`).join("")}
+    </div>
+
+    <div class="qp-sign">
+      For ${escHtml(QT_COMPANY.name)}<br><br>
+      ______________________<br>
+      Authorised signatory
+    </div>`;
+}
+
+/* ── WhatsApp share ── */
+function qtWhatsAppUrl(phone) {
+  let digits = String(phone || "").replace(/\D/g, "");
+  if (!digits) return "https://wa.me/?text=";
+  if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
+  return "https://wa.me/" + (digits.length === 10 ? "91" + digits : digits) + "?text=";
+}
+
+function qtCoverNote({ number }) {
+  return `Quotation ${number} from ${QT_COMPANY.name} — PDF attached.`;
+}
+
+/* ── PDF engine (jsPDF vendored at /vendor) ── */
+function qtLoadScriptOnce(src) {
+  return new Promise((resolve, reject) => {
+    if (document.querySelector('script[src="' + src + '"]')) { resolve(); return; }
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = () => reject(new Error("Failed to load " + src));
+    document.head.appendChild(s);
+  });
+}
+function qtLoadJsPdf() {
+  if (window.jspdf && window.jspdf.jsPDF) return Promise.resolve(window.jspdf.jsPDF);
+  if (!_qtJsPdfPromise) {
+    _qtJsPdfPromise = qtLoadScriptOnce("/vendor/jspdf.umd.min.js")
+      .then(() => (window.jspdf && window.jspdf.jsPDF) || null)
+      .catch(() => null);
+  }
+  return _qtJsPdfPromise;
+}
+
+function qtLogoDataUrl() {
+  if (_qtLogoPromise) return _qtLogoPromise;
+  _qtLogoPromise = fetch("/icons/hariom-256.png")
+    .then(r => (r.ok ? r.blob() : Promise.reject(new Error("logo HTTP " + r.status))))
+    .then(b => new Promise(res => {
+      const fr = new FileReader();
+      fr.onload  = () => res(fr.result);
+      fr.onerror = () => res(null);
+      fr.readAsDataURL(b);
+    }))
+    .catch(() => null);
+  return _qtLogoPromise;
+}
+
+function qtPdfMoney(n) {
+  return "Rs. " + (Number(n) || 0).toLocaleString("en-IN");
+}
+
+async function qtBuildPdf(payload) {
+  const JsPDF = await qtLoadJsPdf();
+  if (!JsPDF) throw new Error("PDF engine unavailable");
+
+  const { number, customer = {}, items = [], totals = {}, date } = payload;
+  const store = qtStoreInfo();
+  const preparedBy = getUserNameFromToken() || "Accountant";
+  const W = 595.28, H = 841.89, M = 40;
+  const right = W - M;
+  const doc = new JsPDF({ unit: "pt", format: "a4" });
+  let y = M;
+
+  /* ── Letterhead ── */
+  const logo = await qtLogoDataUrl();
+  if (logo) {
+    try { doc.addImage(logo, "PNG", M, y, 46, 46); } catch (e) { /* logo optional */ }
+  }
+  const tx = logo ? M + 58 : M;
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(18);
+  doc.setTextColor(11, 42, 91);
+  doc.text(QT_COMPANY.name, tx, y + 15);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  doc.setTextColor(90, 96, 110);
+  let ly = y + 30;
+  doc.text(store.name + " Branch", tx, ly); ly += 11;
+  if (store.address) { doc.text(doc.splitTextToSize(store.address, right - tx - 110)[0], tx, ly); ly += 11; }
+  doc.text("Ph: " + store.phone + (store.altPhone ? " / " + store.altPhone : ""), tx, ly); ly += 11;
+  doc.text("GSTIN: " + QT_COMPANY.gstin, tx, ly); ly += 11;
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(16);
+  doc.setTextColor(11, 42, 91);
+  doc.text("QUOTATION", right, y + 15, { align: "right" });
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  doc.setTextColor(90, 96, 110);
+  doc.text("No: " + (number || "-"), right, y + 31, { align: "right" });
+  doc.text("Date: " + date, right, y + 43, { align: "right" });
+  doc.text("Valid: 7 days", right, y + 55, { align: "right" });
+
+  y = Math.max(ly, y + 64) + 6;
+  doc.setDrawColor(11, 42, 91);
+  doc.setLineWidth(1.6);
+  doc.line(M, y, right, y);
+  y += 16;
+
+  /* ── Quotation-for / prepared-by boxes ── */
+  const gap  = 12;
+  const boxW = (W - M * 2 - gap) / 2;
+  const boxH = 66;
+  doc.setDrawColor(219, 222, 228);
+  doc.setLineWidth(0.8);
+  doc.rect(M, y, boxW, boxH);
+  doc.rect(M + boxW + gap, y, boxW, boxH);
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7.5);
+  doc.setTextColor(107, 114, 128);
+  doc.text("QUOTATION FOR", M + 8, y + 13);
+  doc.text("PREPARED BY", M + boxW + gap + 8, y + 13);
+
+  doc.setFontSize(10.5);
+  doc.setTextColor(17, 17, 17);
+  doc.text(String(customer.name || "-").slice(0, 44), M + 8, y + 29);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  let cy = y + 43;
+  if (customer.phone) { doc.text("Ph: " + customer.phone, M + 8, cy); cy += 11; }
+  if (customer.address) { doc.text(doc.splitTextToSize(customer.address, boxW - 16)[0], M + 8, cy); }
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10.5);
+  doc.text(String(preparedBy).slice(0, 44), M + boxW + gap + 8, y + 29);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  doc.text(store.name + " branch", M + boxW + gap + 8, y + 43);
+  y += boxH + 18;
+
+  /* ── Items table ── */
+  const COLS = [
+    { title: "#",           x: M,       w: 24,  align: "left"  },
+    { title: "DESCRIPTION", x: M + 24,  w: 246, align: "left"  },
+    { title: "QTY",         x: M + 270, w: 44,  align: "right" },
+    { title: "RATE",        x: M + 314, w: 90,  align: "right" },
+    { title: "AMOUNT",      x: M + 404, w: 111, align: "right" }
+  ];
+  const rowH = 20;
+  const bottom = H - M;
+
+  const tableHeader = () => {
+    doc.setFillColor(11, 42, 91);
+    doc.rect(M, y, right - M, rowH, "F");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.5);
+    doc.setTextColor(255, 255, 255);
+    COLS.forEach(c => doc.text(c.title, c.align === "right" ? c.x + c.w : c.x + 6, y + 13.5, { align: c.align }));
+    y += rowH;
+  };
+  const newPage = withHeader => {
+    doc.addPage();
+    y = M;
+    if (withHeader) tableHeader();
+  };
+
+  tableHeader();
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9.5);
+  items.forEach((it, i) => {
+    if (y + rowH > bottom - 170) newPage(true);
+    const amount = Math.round((it.qty || 0) * (it.rate || 0));
+    doc.setTextColor(17, 17, 17);
+    doc.text(String(i + 1), COLS[0].x + 6, y + 13.5);
+    doc.text(doc.splitTextToSize(String(it.productName || "-"), COLS[1].w - 10)[0], COLS[1].x + 6, y + 13.5);
+    doc.text(String(it.qty),      COLS[2].x + COLS[2].w, y + 13.5, { align: "right" });
+    doc.text(qtPdfMoney(it.rate), COLS[3].x + COLS[3].w, y + 13.5, { align: "right" });
+    doc.text(qtPdfMoney(amount),  COLS[4].x + COLS[4].w, y + 13.5, { align: "right" });
+    y += rowH;
+    doc.setDrawColor(235, 237, 240);
+    doc.setLineWidth(0.6);
+    doc.line(M, y, right, y);
+  });
+
+  /* ── Totals ── */
+  const gst = totals.includeGst !== false;
+  if (y + 150 > bottom) newPage(false);
+  y += 16;
+  const tw = 210;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9.5);
+  doc.setTextColor(60, 66, 80);
+  (gst ? [["Taxable value", qtPdfMoney(totals.taxable)],
+          ["CGST @ 9%",     qtPdfMoney(totals.cgst)],
+          ["SGST @ 9%",     qtPdfMoney(totals.sgst)]] : []).forEach(([l, v]) => {
+    doc.text(l, right - tw, y);
+    doc.text(v, right, y, { align: "right" });
+    y += 14;
+  });
+  doc.setDrawColor(11, 42, 91);
+  doc.setLineWidth(1.2);
+  doc.line(right - tw, y - 4, right, y - 4);
+  y += 12;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(12);
+  doc.setTextColor(11, 42, 91);
+  doc.text(gst ? "Total (incl. GST)" : "Total", right - tw, y);
+  doc.text(qtPdfMoney(totals.total), right, y, { align: "right" });
+  y += 26;
+
+  /* ── Terms + signature ── */
+  if (y + 110 > bottom) newPage(false);
+  doc.setDrawColor(209, 213, 219);
+  doc.setLineWidth(0.6);
+  doc.line(M, y, right, y);
+  y += 12;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8);
+  doc.setTextColor(107, 114, 128);
+  doc.text("TERMS & CONDITIONS", M, y);
+  y += 11;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(55, 65, 81);
+  qtTerms(totals.includeGst).forEach(t => {
+    doc.splitTextToSize("• " + t, right - M).forEach(line => { doc.text(line, M, y); y += 10; });
+  });
+
+  y += 24;
+  doc.setFontSize(9);
+  doc.setTextColor(55, 65, 81);
+  doc.text("For " + QT_COMPANY.name, right, y, { align: "right" });
+  doc.text("______________________", right, y + 34, { align: "right" });
+  doc.text("Authorised signatory", right, y + 46, { align: "right" });
+
+  return doc.output("blob");
+}
+
+/* ── Sharing ── */
+function qtCanShareFiles() {
+  try {
+    return !!(navigator.canShare && navigator.share &&
+      navigator.canShare({ files: [new File([new Blob(["x"])], "q.pdf", { type: "application/pdf" })] }));
+  } catch (e) { return false; }
+}
+
+function qtShareCurrent() {
+  if (!qtLastPayload) { showToast("⚠ Create the quotation first"); return; }
+  qtSharePdf(qtLastPayload);
+}
+
+async function qtSharePdf(payload, knownWin) {
+  if (!payload) { showToast("⚠ Create the quotation first"); return; }
+
+  const canShareFiles = qtCanShareFiles();
+  const waWin = knownWin !== undefined ? knownWin : (canShareFiles ? null : window.open("", "_blank"));
+
+  try {
+    const blob     = await qtBuildPdf(payload);
+    const fileName = "Quotation-" + String(payload.number || "draft").replace(/[^\w-]+/g, "-") + ".pdf";
+    const file     = new File([blob], fileName, { type: "application/pdf" });
+    const cover    = qtCoverNote(payload);
+
+    if (canShareFiles && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: "Quotation " + payload.number, text: cover });
+      } catch (e) {
+        if (e && e.name === "AbortError") return;
+        throw e;
+      }
+    } else {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+
+      const chat = qtWhatsAppUrl(payload.customer?.phone) + encodeURIComponent(cover);
+      if (waWin) waWin.location = chat;
+      else if (!window.open(chat, "_blank")) showToast("⚠ Open WhatsApp and attach the downloaded PDF");
+      showToast("⬇ PDF downloaded — attach it in WhatsApp");
+    }
+
+    if (payload.id) qtMarkSent(payload.id, payload.customer?.phone || "", "whatsapp");
+  } catch (e) {
+    if (waWin) waWin.close();
+    console.error("Quotation PDF share failed:", e);
+    showToast("⚠ " + (e.message || "Could not create the PDF"));
+  }
+}
+
+async function qtMarkSent(id, to, channel) {
+  try {
+    await authFetch(`${BASE_URL}/quotations/${id}/sent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ channel: channel || "whatsapp", to: to || "" })
+    });
+    qtLoadHistory();
+  } catch (e) {
+    console.warn("Could not record the send:", e.message);
+  }
+}
+
+/* ── Sent quotations ── */
+function qtWhen(ts) {
+  return ts?.seconds
+    ? new Date(ts.seconds * 1000).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
+    : "—";
+}
+
+async function qtLoadHistory() {
+  const box = document.getElementById("qtHistory");
+  if (!box) return;
+  box.innerHTML = skeletons(2);
+  try {
+    const res  = await authFetch(`${BASE_URL}/quotations`);
+    const data = await res.json();
+    qtHistory = Array.isArray(data) ? data : [];
+
+    if (!qtHistory.length) {
+      box.innerHTML = `<div style="text-align:center;padding:20px 0;color:var(--on-surface-variant);">${emptyStateSVG('receipt')}<div style="margin-top:8px;font-size:13px;">No quotations yet</div></div>`;
+      return;
+    }
+
+    box.innerHTML = qtHistory.map(q => {
+      const sent  = !!q.sentAt?.seconds;
+      const total = q.totals?.total || 0;
+      const details = sent
+        ? `Sent ${escHtml(qtWhen(q.sentAt))}${q.sentCount > 1 ? " · " + q.sentCount + "×" : ""}`
+        : `Created ${escHtml(qtWhen(q.createdAt))}`;
+      return `
+      <div class="qt-history-card">
+        <div style="min-width:0;">
+          <div class="qh-title">${escHtml(q.number || "—")}</div>
+          <div class="qh-sub">${escHtml(q.customer?.name || "—")} · ${qtMoney(total)}</div>
+          <div class="qh-sub">${details}</div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0;">
+          <span class="${sent ? "qt-badge-sent" : "qt-badge-unsent"}">${sent ? "sent" : "not sent"}</span>
+          <button class="btn btn-gray" style="padding:6px 12px;font-size:12px;"
+            onclick="qtReshare('${escHtml(q.id)}')">📤 Send PDF</button>
+        </div>
+      </div>`;
+    }).join("");
+  } catch (e) {
+    box.innerHTML = `<div style="text-align:center;padding:20px 0;color:var(--on-surface-variant);font-size:13px;">Couldn't load quotations</div>`;
+  }
+}
+
+function qtReshare(id) {
+  const q = qtHistory.find(x => String(x.id) === String(id));
+  if (!q) return;
+  const items = Array.isArray(q.items) ? q.items : [];
+  qtLastPayload = {
+    id:       q.id,
+    number:   q.number,
+    customer: q.customer || {},
+    items,
+    totals:   q.totals || qtTotals(items, q.includeGst),
+    date:     q.createdAt?.seconds
+      ? new Date(q.createdAt.seconds * 1000).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+      : qtTodayStr()
+  };
+  qtSharePdf(qtLastPayload);
+}
+
+function qtTodayStr() {
+  return new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function qtShowSheet(html) {
+  document.getElementById("quoteSheet").innerHTML = html;
+  const node = document.getElementById("quotePrint");
+  node.classList.add("quote-open");
+  document.body.classList.add("quote-printing");
+  node.scrollTop = 0;
+}
+
+function closeQuotePreview() {
+  document.getElementById("quotePrint").classList.remove("quote-open");
+  document.body.classList.remove("quote-printing");
+}
+
+function qtPreview() {
+  const items = qtCollect();
+  if (!items.some(it => it.qty > 0 && it.rate > 0)) { showToast("⚠ Add a line with both quantity and rate"); return; }
+  const customer = {
+    name:    document.getElementById("qtName").value.trim(),
+    phone:   document.getElementById("qtPhone").value.trim(),
+    address: document.getElementById("qtAddress").value.trim()
+  };
+  const existing = document.getElementById("qtNumber").value;
+  qtLastPayload = {
+    number: (existing && existing !== "—") ? existing : "DRAFT (not saved)",
+    customer, items, totals: qtTotals(items, qtGstEnabled()), date: qtTodayStr()
+  };
+  qtShowSheet(qtBuildSheet(qtLastPayload));
+}
+
+async function qtCreate() {
+  const msg = document.getElementById("qtMsg");
+  const btn = document.getElementById("qtCreateBtn");
+  const say = (t, c) => { if (msg) { msg.style.color = c; msg.textContent = t; } };
+
+  const items = qtCollect();
+  if (!items.some(it => it.qty > 0 && it.rate > 0)) { say("⚠ Add a line with both quantity and rate", "var(--error)"); return; }
+
+  const customer = {
+    name:    document.getElementById("qtName").value.trim(),
+    phone:   document.getElementById("qtPhone").value.trim(),
+    address: document.getElementById("qtAddress").value.trim()
+  };
+  if (!customer.name) { say("⚠ Customer name is required", "var(--error)"); return; }
+  const includeGst = qtGstEnabled();
+
+  const waWin = qtCanShareFiles() ? null : window.open("", "_blank");
+
+  if (btn) { btn.disabled = true; btn.textContent = "Saving…"; }
+  say("Creating quotation…", "var(--outline)");
+  try {
+    const res = await authFetch(`${BASE_URL}/quotations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ customer, items, includeGst })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (waWin) waWin.close();
+      say("⚠ " + (data.error || "Failed"), "var(--error)");
+      return;
+    }
+
+    document.getElementById("qtNumber").value = data.number;
+    qtLastPayload = {
+      id: data.id,
+      number: data.number,
+      customer,
+      items,
+      totals: data.totals || qtTotals(items, includeGst),
+      date: qtTodayStr()
+    };
+    qtShowSheet(qtBuildSheet(qtLastPayload));
+    showToast("✅ Quotation " + data.number);
+    qtLoadHistory();
+
+    await qtSharePdf(qtLastPayload, waWin);
+  } catch (e) {
+    if (waWin) waWin.close();
+    say("⚠ Network error. Retry.", "var(--error)");
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "💾 Create & Share"; }
+  }
+}
+</script>
+
 <!-- SALES POPUP -->
 <div class="popup-overlay" id="salesPopup">
   <div class="popup-card" style="max-width:960px;">
@@ -7133,6 +8010,62 @@ console.log("[tally-import] Module loaded ✓");
       <button class="btn btn-gray" onclick="closeSaleViewPopup()">Close</button>
     </div>
   </div>
+</div>
+
+<!-- QUOTATION POPUP -->
+<div class="popup-overlay" id="quotationPopup">
+  <div class="popup-card" style="max-width:660px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:10px;">
+      <h3 style="margin:0;">🧾 Quotation</h3>
+      <button onclick="closeQuotationPopup()" style="background:var(--surface-container-highest);border:none;color:var(--on-surface-variant);width:34px;height:34px;border-radius:50%;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;">✕</button>
+    </div>
+
+    <div class="section-title" style="margin-top:0;">Start from a lead</div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <select id="qtLeadSelect" style="flex:1;"><option value="">— Blank quotation —</option></select>
+      <button class="btn btn-gray" style="padding:9px 14px;font-size:12px;white-space:nowrap;" onclick="qtLoadLead()">Load</button>
+    </div>
+
+    <div class="section-title">Customer</div>
+    <input id="qtName" placeholder="Customer name *">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+      <input id="qtPhone" inputmode="tel" placeholder="Phone">
+      <input id="qtNumber" value="—" readonly>
+    </div>
+    <input id="qtAddress" placeholder="Address">
+
+    <div class="section-title">Line items</div>
+    <div id="qtItems"></div>
+    <button class="btn btn-gray" style="width:100%;padding:11px;margin-bottom:8px;" onclick="qtAddItem()">+ Add another line</button>
+
+    <div class="checkbox-row">
+      <input type="checkbox" id="qtGst" checked onchange="qtGstToggle()">
+      <label for="qtGst">Include 18% GST (CGST 9% + SGST 9%)</label>
+    </div>
+
+    <div class="qt-total-row">
+      <span id="qtTotalLabel">Total (incl. GST)</span>
+      <span id="qtTotal">₹0</span>
+    </div>
+
+    <div style="display:flex;gap:10px;">
+      <button class="btn btn-gray" style="flex:1;" onclick="qtPreview()">👁 Preview</button>
+      <button class="btn btn-primary" id="qtCreateBtn" style="flex:2;" onclick="qtCreate()">💾 Create &amp; Share</button>
+    </div>
+    <div id="qtMsg" style="font-size:12px;margin-top:8px;min-height:16px;font-weight:600;text-align:center;"></div>
+
+    <div class="section-title">Sent quotations</div>
+    <div id="qtHistory" style="max-height:280px;overflow-y:auto;"></div>
+  </div>
+</div>
+
+<!-- QUOTATION PRINT SHEET (direct child of body for @media print isolation) -->
+<div id="quotePrint">
+  <div class="quote-bar no-print">
+    <button onclick="qtShareCurrent()" style="background:#25D366;color:#fff;">📤 Share PDF</button>
+    <button onclick="closeQuotePreview()" style="background:rgba(255,255,255,0.15);color:#fff;">✕ Close</button>
+  </div>
+  <div class="a4-print-sheet" id="quoteSheet"></div>
 </div>
 
 </body>

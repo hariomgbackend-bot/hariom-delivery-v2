@@ -10838,7 +10838,8 @@ function financialYearIST(d = new Date()) {
 
 app.post("/quotations", authenticate, authorize(["staff", "admin", "accountant"]), async (req, res) => {
   try {
-    const { customer = {}, items = [], note = "" } = req.body || {};
+    const { customer = {}, items = [], note = "", includeGst = true } = req.body || {};
+    const gst = includeGst !== false;
     if (!Array.isArray(items) || !items.length) return res.status(400).json({ error: "At least one line item is required" });
     if (items.length > 40) return res.status(400).json({ error: "Up to 40 line items" });
 
@@ -10862,10 +10863,16 @@ app.post("/quotations", authenticate, authorize(["staff", "admin", "accountant"]
 
     // House rate 18% = CGST 9 + SGST 9 (see bridge.js). The rounding remainder goes
     // to SGST so taxable + CGST + SGST lands exactly on the inclusive total.
-    const taxable = Math.round(total / 1.18);
-    const tax     = total - taxable;
-    const cgst    = Math.round(tax / 2);
-    const sgst    = tax - cgst;
+    let totals;
+    if (gst) {
+      const taxable = Math.round(total / 1.18);
+      const tax     = total - taxable;
+      const cgst    = Math.round(tax / 2);
+      const sgst    = tax - cgst;
+      totals = { total, taxable, cgst, sgst, includeGst: true };
+    } else {
+      totals = { total, taxable: total, cgst: 0, sgst: 0, includeGst: false };
+    }
 
     const counterRef = doc(db, "settings", "quote-counter");
     const seq = await runTransaction(db, async tx => {
@@ -10885,14 +10892,15 @@ app.post("/quotations", authenticate, authorize(["staff", "admin", "accountant"]
         address: String(customer.address || "").trim()
       },
       items:  cleanItems,
-      totals: { total, taxable, cgst, sgst },
+      totals,
+      includeGst: gst,
       note:   String(note || "").trim(),
       createdById:   req.user.staff_id || req.user.id || null,
       createdByName: req.user.name || req.user.email || "Staff",
       createdAt:     Timestamp.now()
     });
 
-    res.json({ success: true, id: docRef.id, number, totals: { total, taxable, cgst, sgst } });
+    res.json({ success: true, id: docRef.id, number, totals });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

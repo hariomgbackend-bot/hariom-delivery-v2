@@ -2067,8 +2067,15 @@
       <div id="qtItems"></div>
       <button class="btn btn-gray" style="width:100%;padding:12px;margin-bottom:14px;" onclick="qtAddItem()">+ Add another line</button>
 
+      <div class="trq-card" style="padding:12px;">
+        <label style="display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700;cursor:pointer;color:var(--on-surface);">
+          <input type="checkbox" id="qtGst" checked onchange="qtGstToggle()" style="width:18px;height:18px;accent-color:var(--primary);">
+          Include 18% GST (CGST 9% + SGST 9%)
+        </label>
+      </div>
+
       <div class="trq-card" style="display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:800;">
-        <span>Total (incl. GST)</span><span id="qtTotal">₹0</span>
+        <span id="qtTotalLabel">Total (incl. GST)</span><span id="qtTotal">₹0</span>
       </div>
 
       <div style="display:flex;gap:10px;">
@@ -6821,7 +6828,7 @@ function qtAddItem(prefill) {
     <div style="display:flex;gap:8px;align-items:flex-end;">
       <div class="trq-field" style="width:72px;"><label>Qty</label>
         <input id="qtqty_${idx}" inputmode="numeric" value="1" oninput="qtRecalc()"></div>
-      <div class="trq-field" style="flex:1;"><label>Rate ₹ (incl. GST)</label>
+      <div class="trq-field" style="flex:1;"><label class="qt-rate-label">${qtGstEnabled() ? "Rate ₹ (incl. GST)" : "Rate ₹"}</label>
         <input id="qtrate_${idx}" inputmode="numeric" oninput="qtRecalc()"></div>
       <button onclick="qtRemoveItem(${idx})" style="background:rgba(255,180,171,0.1);color:var(--error);border:none;border-radius:7px;padding:9px 11px;font-size:14px;cursor:pointer;flex-shrink:0;">×</button>
     </div>`;
@@ -6865,18 +6872,43 @@ function qtCollect() {
   return items;
 }
 
-function qtTotals(items) {
-  const total   = items.reduce((s, it) => s + Math.round((it.qty || 0) * (it.rate || 0)), 0);
+function qtGstEnabled() {
+  const cb = document.getElementById("qtGst");
+  return cb ? cb.checked : true;
+}
+
+function qtTotals(items, includeGst) {
+  const gst   = includeGst !== false;
+  const total = items.reduce((s, it) => s + Math.round((it.qty || 0) * (it.rate || 0)), 0);
+  if (!gst) return { total, taxable: total, cgst: 0, sgst: 0, includeGst: false };
   const taxable = Math.round(total / (1 + QT_GST_RATE));
   const tax     = total - taxable;
   const cgst    = Math.round(tax / 2);
   const sgst    = tax - cgst;   // absorbs the rounding remainder so the lines sum exactly
-  return { total, taxable, cgst, sgst };
+  return { total, taxable, cgst, sgst, includeGst: true };
+}
+
+function qtGstToggle() {
+  const gst = qtGstEnabled();
+  document.querySelectorAll(".qt-rate-label").forEach(el => {
+    el.textContent = gst ? "Rate ₹ (incl. GST)" : "Rate ₹";
+  });
+  const lbl = document.getElementById("qtTotalLabel");
+  if (lbl) lbl.textContent = gst ? "Total (incl. GST)" : "Total";
+  qtRecalc();
 }
 
 function qtRecalc() {
   const el = document.getElementById("qtTotal");
-  if (el) el.textContent = ntMoney(qtTotals(qtCollect()).total);
+  if (el) el.textContent = ntMoney(qtTotals(qtCollect(), qtGstEnabled()).total);
+}
+
+function qtTerms(includeGst) {
+  const terms = QT_TERMS.slice();
+  if (includeGst === false) {
+    terms[0] = "GST is not applicable on this quotation. Prices are valid for 7 days from the date of this quotation.";
+  }
+  return terms;
 }
 
 function qtStoreInfo() {
@@ -6892,6 +6924,7 @@ function qtStoreInfo() {
 
 function qtBuildSheet({ number, customer, items, totals, date }) {
   const store = qtStoreInfo();
+  const gst   = totals.includeGst !== false;
   const rows = items.map((it, i) => `
     <tr>
       <td>${i + 1}</td>
@@ -6948,15 +6981,16 @@ function qtBuildSheet({ number, customer, items, totals, date }) {
     </table>
 
     <div class="qp-totals">
+      ${gst ? `
       <div><span>Taxable value</span><span>${ntMoney(totals.taxable)}</span></div>
       <div><span>CGST @ 9%</span><span>${ntMoney(totals.cgst)}</span></div>
-      <div><span>SGST @ 9%</span><span>${ntMoney(totals.sgst)}</span></div>
-      <div class="qp-grand"><span>Total (incl. GST)</span><span>${ntMoney(totals.total)}</span></div>
+      <div><span>SGST @ 9%</span><span>${ntMoney(totals.sgst)}</span></div>` : ``}
+      <div class="qp-grand"><span>${gst ? "Total (incl. GST)" : "Total"}</span><span>${ntMoney(totals.total)}</span></div>
     </div>
 
     <div class="qp-terms">
       <div class="qp-label" style="margin-bottom:4px;">Terms &amp; conditions</div>
-      ${QT_TERMS.map(t => `<div>• ${esc(t)}</div>`).join("")}
+      ${qtTerms(totals.includeGst).map(t => `<div>• ${esc(t)}</div>`).join("")}
     </div>
 
     <div class="qp-sign">
@@ -7162,15 +7196,16 @@ async function qtBuildPdf(payload) {
   });
 
   /* ── Totals ── */
+  const gst = totals.includeGst !== false;
   if (y + 150 > bottom) newPage(false);
   y += 16;
   const tw = 210;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9.5);
   doc.setTextColor(60, 66, 80);
-  [["Taxable value", qtPdfMoney(totals.taxable)],
-   ["CGST @ 9%",     qtPdfMoney(totals.cgst)],
-   ["SGST @ 9%",     qtPdfMoney(totals.sgst)]].forEach(([l, v]) => {
+  (gst ? [["Taxable value", qtPdfMoney(totals.taxable)],
+          ["CGST @ 9%",     qtPdfMoney(totals.cgst)],
+          ["SGST @ 9%",     qtPdfMoney(totals.sgst)]] : []).forEach(([l, v]) => {
     doc.text(l, right - tw, y);
     doc.text(v, right, y, { align: "right" });
     y += 14;
@@ -7182,7 +7217,7 @@ async function qtBuildPdf(payload) {
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
   doc.setTextColor(11, 42, 91);
-  doc.text("Total (incl. GST)", right - tw, y);
+  doc.text(gst ? "Total (incl. GST)" : "Total", right - tw, y);
   doc.text(qtPdfMoney(totals.total), right, y, { align: "right" });
   y += 26;
 
@@ -7200,7 +7235,7 @@ async function qtBuildPdf(payload) {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8.5);
   doc.setTextColor(55, 65, 81);
-  QT_TERMS.forEach(t => {
+  qtTerms(totals.includeGst).forEach(t => {
     doc.splitTextToSize("• " + t, right - M).forEach(line => { doc.text(line, M, y); y += 10; });
   });
 
@@ -7358,7 +7393,7 @@ function qtReshare(id) {
     number:   q.number,
     customer: q.customer || {},
     items,
-    totals:   q.totals || qtTotals(items),
+    totals:   q.totals || qtTotals(items, q.includeGst),
     date:     q.createdAt?.seconds
       ? new Date(q.createdAt.seconds * 1000).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
       : qtTodayStr()
@@ -7394,7 +7429,7 @@ function qtPreview() {
   const existing = document.getElementById("qtNumber").value;
   qtLastPayload = {
     number: (existing && existing !== "—") ? existing : "DRAFT (not saved)",
-    customer, items, totals: qtTotals(items), date: qtTodayStr()
+    customer, items, totals: qtTotals(items, qtGstEnabled()), date: qtTodayStr()
   };
   qtShowSheet(qtBuildSheet(qtLastPayload));
 }
@@ -7413,6 +7448,7 @@ async function qtCreate() {
     address: document.getElementById("qtAddress").value.trim()
   };
   if (!customer.name) { say("⚠ Customer name is required", "var(--error)"); return; }
+  const includeGst = qtGstEnabled();
 
   // Opened now, while still inside the click: after the await below the browser
   // treats window.open as an unrequested popup and blocks it. Only needed when
@@ -7425,7 +7461,7 @@ async function qtCreate() {
     const res = await authFetch(`${BASE_URL}/quotations`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ customer, items })
+      body: JSON.stringify({ customer, items, includeGst })
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -7440,7 +7476,7 @@ async function qtCreate() {
       number: data.number,
       customer,
       items,
-      totals: data.totals || qtTotals(items),
+      totals: data.totals || qtTotals(items, includeGst),
       date: qtTodayStr()
     };
     qtShowSheet(qtBuildSheet(qtLastPayload));
