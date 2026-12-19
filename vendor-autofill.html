@@ -4,7 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>Hariom Vendor Autofill</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,100..900&display=swap" rel="stylesheet">
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
   body {
@@ -58,6 +60,7 @@
   .toast.show { opacity:1; }
   .disc { font-size:11px; color:#8c909f; text-align:center; margin-top:22px; padding-top:16px; border-top:1px solid rgba(173,198,255,0.06); }
 </style>
+  <link rel="stylesheet" href="/typography.css">
 </head>
 <body>
 <div class="card">
@@ -192,18 +195,24 @@
     // If you see nothing at all after clicking, the bookmarklet itself did not run.
     toast("⚡ Hariom Autofill: reading ticket data…");
 
-    // Read the payload from the fragment, or the query string if the vendor
-    // site rewrote the link on the way in.
-    var hash = location.hash || "", qs = location.search || "";
-    var mm = hash.match(/[#&]hariom=([^&]+)/) || qs.match(/[?&]hariom=([^&]+)/);
-    if (!mm) {
-      notice("No ticket data found in this link. Re-open the form from the Service Ticket — the details ride in the URL.",
-             "Current URL: " + location.href);
-      return;
+    // Test override: set window.__HARIOM_DATA__ = {...} before running to fill
+    // with hand-supplied data (bypasses the URL). Otherwise read the payload
+    // from the fragment, or the query string if the vendor rewrote the link.
+    var data = null;
+    if (window.__HARIOM_DATA__) {
+      data = window.__HARIOM_DATA__;
+      try { console.log("[Hariom Autofill] using window.__HARIOM_DATA__ override:", data); } catch(e){}
+    } else {
+      var hash = location.hash || "", qs = location.search || "";
+      var mm = hash.match(/[#&]hariom=([^&]+)/) || qs.match(/[?&]hariom=([^&]+)/);
+      if (!mm) {
+        notice("No ticket data found in this link. Re-open the form from the Service Ticket — the details ride in the URL.",
+               "Current URL: " + location.href);
+        return;
+      }
+      try { data = JSON.parse(b64urlDecode(mm[1])); }
+      catch(e){ notice("The ticket data in the link is unreadable.", String(e)); return; }
     }
-    var data;
-    try { data = JSON.parse(b64urlDecode(mm[1])); }
-    catch(e){ notice("The ticket data in the link is unreadable.", String(e)); return; }
 
     try { console.log("[Hariom Autofill] URL:", location.href); console.log("[Hariom Autofill] ticket data:", data); } catch(e){}
 

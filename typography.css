@@ -1,0 +1,59 @@
+/* ════════════════════════════════════════════════
+   TYPOGRAPHY — crisp, HD rendering layer
+   Loaded last on every page. Refines text rendering
+   app-wide without changing layout or font family.
+   ════════════════════════════════════════════════ */
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  text-rendering: optimizeLegibility;
+  font-optical-sizing: auto;
+}
+
+body {
+  font-optical-sizing: auto;
+  font-kerning: normal;
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+  font-variant-ligatures: common-ligatures contextual;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+input, select, textarea, button {
+  font-kerning: normal;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Display text picks up Inter's optical-size axis */
+h1, h2, h3, .page-title, .header-title, .header-brand, .popup-title {
+  font-optical-sizing: auto;
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+  text-wrap: balance;
+}
+
+/* Data and counters stay aligned column-to-column */
+table, .badge, .summary-bar, .filter-count, .stat-value, .stat-item,
+.rank-value, .rank-label, input[type="number"], input[inputmode="numeric"],
+input[inputmode="decimal"] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Monospace gets clean, unambiguous code rendering */
+code, kbd, pre, samp {
+  font-kerning: none;
+  font-variant-ligatures: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Material Symbols: keep glyph edges clean */
+.material-symbols-outlined {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "liga" 1;
+  text-rendering: optimizeLegibility;
+}

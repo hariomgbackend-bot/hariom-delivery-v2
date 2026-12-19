@@ -6,8 +6,10 @@
   <meta name="theme-color" content="#0b1326">
   <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
   <title>Service Analytics — Hariom Electronics</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@400,0&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,100..900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@400,0&display=block" rel="stylesheet">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
   <script src="/shared.js?v=2"></script>
   <style>
@@ -121,6 +123,7 @@
       .stat-grid { grid-template-columns: repeat(2, 1fr); }
     }
   </style>
+  <link rel="stylesheet" href="/typography.css">
 </head>
 <body>
 
@@ -339,8 +342,14 @@ function setRange(days, btn) {
 /* ── LOAD ── */
 async function loadData() {
   try {
-    const res  = await authFetch(`${BASE_URL}/service/tickets`);
-    _allTickets = await res.json();
+    // The API returns { data, total } and defaults to 50 rows; ask for the
+    // full set so the analytics cover every ticket.
+    const res = await authFetch(`${BASE_URL}/service/tickets?pageSize=5000`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const body = await res.json();
+    const tickets = Array.isArray(body) ? body : (body.data || []);
+    if (!Array.isArray(tickets)) throw new Error("Unexpected ticket response");
+    _allTickets = tickets;
     document.getElementById("loadingState").style.display = "none";
     document.getElementById("dashboard").style.display = "block";
     renderDashboard(_allTickets, _rangeDays);
