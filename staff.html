@@ -6261,7 +6261,7 @@ async function ndLoadHistory() {
 
 function ndInit() { ndLoadHistory(); }
 
-const TRQ_CATEGORIES = [["TV", "TV"], ["REF", "Refrigerator"], ["WM", "Washing Machine"]];
+const TRQ_CATEGORIES = [["TV", "TV"], ["REF", "Refrigerator"], ["WM", "Washing Machine"], ["ATTA", "Atta Maker"]];
 const TRQ_STARS = [["none", "No rating"], ["5", "5 ★"], ["4", "4 ★"], ["3", "3 ★"], ["2", "2 ★"], ["1", "1 ★"]];
 let trqCount = 0;
 let trqOptions = null;   // the studio's own lists, from GET /tag-options
@@ -6508,10 +6508,10 @@ function trqOnCategoryChange(idx) {
     id:    document.getElementById(`trqfeatid_${n}_${idx}`)?.value || ""
   }));
   const cat = document.getElementById("trqcategory_" + idx)?.value || "TV";
-  // The studio defaults fridges to the tall card; mirror that so the request
-  // doesn't force a standard card on a refrigerator by accident.
+  // The studio defaults fridges and atta makers to the tall card; mirror that so
+  // the request doesn't force a standard card on them by accident.
   const layout = document.getElementById("trqlayout_" + idx);
-  if (layout) layout.value = (cat === "REF") ? "tall" : "std";
+  if (layout) layout.value = (cat === "REF" || cat === "ATTA") ? "tall" : "std";
 
   wrap.innerHTML = trqFeatureControls(idx, cat);
   prev.forEach((p, i) => {
@@ -6625,6 +6625,7 @@ function trqOnProductPicked(idx, name) {
   if (head === "LED" || head === "TV") newCat = "TV";
   else if (head === "REF") newCat = "REF";
   else if (head === "WM")  newCat = "WM";
+  else if (head === "ATTA") newCat = "ATTA";
   if (cat && newCat && cat.value !== newCat && [...cat.options].some(o => o.value === newCat)) {
     cat.value = newCat;
     trqOnCategoryChange(idx);   // re-filter the feature slots for the new category

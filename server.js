@@ -10658,7 +10658,7 @@ async function storeKeyForUser(user) {
   return TAG_STORE_FALLBACK[storeId] || null;
 }
 
-const TAG_CATEGORIES = ["TV", "REF", "WM"];
+const TAG_CATEGORIES = ["TV", "REF", "WM", "ATTA"];
 
 /* Custom features typed by staff are remembered in the studio's own feature
    memory, so they show up in the request dropdown next time. */
@@ -10736,7 +10736,7 @@ app.post("/tag-requests", authenticate, authorize(["staff", "admin", "accountant
       const t = tags[i] || {};
       const category = String(t.category || "").toUpperCase();
       if (!TAG_CATEGORIES.includes(category))
-        return res.status(400).json({ error: `Tag ${i + 1}: category must be TV, REF or WM` });
+        return res.status(400).json({ error: `Tag ${i + 1}: category must be TV, REF, WM or ATTA` });
 
       const title = String(t.title || "").trim();
       if (!title) return res.status(400).json({ error: `Tag ${i + 1}: product title is required` });
@@ -10988,13 +10988,18 @@ const TAG_DEFAULT_FEATURES = [
   { id: "warranty_shield",   cat: "ALL", label: "10 Year\nWarranty" },
   { id: "convertible",       cat: "REF", label: "Convertible\nZone" },
   { id: "wash_drum",         cat: "WM",  label: "Front\nLoad" },
-  { id: "heater",            cat: "WM",  label: "In-built\nHeater" }
+  { id: "heater",            cat: "WM",  label: "In-built\nHeater" },
+  { id: "atta_power",        cat: "ATTA", label: "Power :\n<number> HP" },
+  { id: "atta_type",         cat: "ATTA", label: "Type :\nNormal / 2in1" },
+  { id: "atta_rpm",          cat: "ATTA", label: "RPM :\n<number>" },
+  { id: "atta_clean",        cat: "ATTA", label: "Clean Type :\nAuto Clean / Vacuum" }
 ];
 
 const TAG_CATEGORY_OPTIONS = [
-  { value: "TV",  label: "Television (LED / QLED / OLED)" },
-  { value: "REF", label: "Refrigerator (Fridge)" },
-  { value: "WM",  label: "Washing Machine" }
+  { value: "TV",   label: "Television (LED / QLED / OLED)" },
+  { value: "REF",  label: "Refrigerator (Fridge)" },
+  { value: "WM",   label: "Washing Machine" },
+  { value: "ATTA", label: "Atta Maker" }
 ];
 
 const TAG_STAR_OPTIONS = [

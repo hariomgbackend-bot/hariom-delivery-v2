@@ -353,6 +353,7 @@
                 <option value="TV">Television (LED / QLED / OLED)</option>
                 <option value="REF">Refrigerator (Fridge)</option>
                 <option value="WM">Washing Machine</option>
+                <option value="ATTA">Atta Maker</option>
               </select>
             </div>
             <div>
@@ -366,7 +367,7 @@
             <label class="block font-bold text-slate-300 text-[10px] uppercase tracking-wider mb-1">Card Layout</label>
             <select id="fieldLayout" onchange="syncLivePreview()" class="w-full bg-panelDark border border-borderDark rounded-md px-2.5 py-1.5 font-bold text-slate-100 focus:outline-none focus:border-blue-500">
               <option value="std">Standard — 4in × 2.5in</option>
-              <option value="tall">Tall — 2.5in × 4in (fridge)</option>
+              <option value="tall">Tall — 2.5in × 4in (fridge / atta maker)</option>
             </select>
           </div>
 
@@ -551,6 +552,7 @@
               <option value="TV">Television</option>
               <option value="REF">Refrigerator</option>
               <option value="WM">Washing Machine</option>
+              <option value="ATTA">Atta Maker</option>
             </select>
             <select id="catalogFilterBrand" onchange="renderCatalogList()" class="w-full bg-slateDark border border-borderDark rounded px-2 py-1 text-slate-200 font-bold">
               <option value="">All Brands</option>
@@ -658,6 +660,7 @@ Bosch	WM	8.0 kg	SERIES 6	Anti-Tangle Inverter WM	38990	51900	WAJ2426AIN" class="
                 <option value="TV">Television</option>
                 <option value="REF">Refrigerator</option>
                 <option value="WM">Washing Machine</option>
+                <option value="ATTA">Atta Maker</option>
                 <option value="ALL">Universal</option>
               </select>
             </div>
@@ -848,7 +851,11 @@ Bosch	WM	8.0 kg	SERIES 6	Anti-Tangle Inverter WM	38990	51900	WAJ2426AIN" class="
       heater: `<svg viewBox="0 0 24 24" class="w-full h-full" fill="currentColor"><path d="M12 2c1.1 0 2 .9 2 2v1.1C17.61 5.57 20 8.5 20 12c0 4.41-3.59 8-8 8s-8-3.59-8-8c0-3.5 2.39-6.43 6-6.9V4c0-1.1.9-2 2-2zm0 6c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4z"/></svg>`,
       convertible: `<svg viewBox="0 0 24 24" class="w-full h-full" fill="currentColor"><path d="M19 8l-4 4h3c0 3.31-2.69 6-6 6-1.01 0-1.97-.25-2.8-.7l-1.46 1.46C8.97 19.54 10.43 20 12 20c4.42 0 8-3.58 8-8h3l-4-4zM6 12c0-3.31 2.69-6 6-6 1.01 0 1.97.25 2.8.7l1.46-1.46C15.03 4.46 13.57 4 12 4 7.58 4 4 7.58 4 12H1l4 4 4-4H6z"/></svg>`,
       bluetooth: `<svg viewBox="0 0 24 24" class="w-full h-full" fill="currentColor"><path d="M14.88 16.29L13 14.41v4.88l1.88-3zm0-8.58L13 9.59V4.71l1.88 3zM17.71 7.71L12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 14.41V22h1l5.71-5.71-4.3-4.29 4.3-4.29z"/></svg>`,
-      hdr: `<svg viewBox="0 0 24 24" class="w-full h-full" fill="currentColor"><path d="M21 3H3c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-12 9H7v2h2v1.5H5.5v-6H9V12zm4.5 3.5h-1.5v-6h1.5v6zm6-2c0 .83-.67 1.5-1.5 1.5H16v-6h2c.83 0 1.5.67 1.5 1.5v3z"/></svg>`
+      hdr: `<svg viewBox="0 0 24 24" class="w-full h-full" fill="currentColor"><path d="M21 3H3c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-12 9H7v2h2v1.5H5.5v-6H9V12zm4.5 3.5h-1.5v-6h1.5v6zm6-2c0 .83-.67 1.5-1.5 1.5H16v-6h2c.83 0 1.5.67 1.5 1.5v3z"/></svg>`,
+      atta_power: `<svg viewBox="0 0 24 24" class="w-full h-full" fill="currentColor"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></svg>`,
+      atta_type: `<svg viewBox="0 0 24 24" class="w-full h-full" fill="currentColor"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>`,
+      atta_rpm: `<svg viewBox="0 0 24 24" class="w-full h-full" fill="currentColor"><path d="M12 6v3l4-4-4-4v3c-4.42 0-8 3.58-8 8 0 1.57.46 3.03 1.24 4.26L6.7 14.8A5.87 5.87 0 0 1 6 12c0-3.31 2.69-6 6-6zm6.76 1.74L17.3 9.2c.44.84.7 1.79.7 2.8 0 3.31-2.69 6-6 6v-3l-4 4 4 4v-3c4.42 0 8-3.58 8-8 0-1.57-.46-3.03-1.24-4.26z"/></svg>`,
+      atta_clean: `<svg viewBox="0 0 24 24" class="w-full h-full" fill="currentColor"><path d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z"/></svg>`
     };
 
     // DEFAULT FEATURE PRESETS IN MEMORY
@@ -869,8 +876,30 @@ Bosch	WM	8.0 kg	SERIES 6	Anti-Tangle Inverter WM	38990	51900	WAJ2426AIN" class="
       { id: "warranty_shield", cat: "ALL", label: "10 Year\nWarranty", svgKey: "warranty_shield" },
       { id: "convertible", cat: "REF", label: "Convertible\nZone", svgKey: "convertible" },
       { id: "wash_drum", cat: "WM", label: "Front\nLoad", svgKey: "wash_drum" },
-      { id: "heater", cat: "WM", label: "In-built\nHeater", svgKey: "heater" }
+      { id: "heater", cat: "WM", label: "In-built\nHeater", svgKey: "heater" },
+      { id: "atta_power", cat: "ATTA", label: "Power :\n<number> HP", svgKey: "atta_power" },
+      { id: "atta_type", cat: "ATTA", label: "Type :\nNormal / 2in1", svgKey: "atta_type" },
+      { id: "atta_rpm", cat: "ATTA", label: "RPM :\n<number>", svgKey: "atta_rpm" },
+      { id: "atta_clean", cat: "ATTA", label: "Clean Type :\nAuto Clean / Vacuum", svgKey: "atta_clean" }
     ];
+
+    /* Older saved workspaces predate newer preset features. Fold any missing
+       default into memory so the category's slots are never empty. */
+    function mergeDefaultFeatureMemory() {
+      INITIAL_FEATURE_MEMORY.forEach(def => {
+        if (!featureMemory.some(f => f && f.id === def.id)) {
+          featureMemory.push({ ...def });
+        }
+      });
+    }
+
+    /* Features for a category, with its own presets first and the shared ALL
+       features after, so default slots always favour category-specific picks. */
+    function categoryFeaturePool(category) {
+      return featureMemory
+        .filter(f => f.cat === category || f.cat === 'ALL')
+        .sort((a, b) => (a.cat === category ? 0 : 1) - (b.cat === category ? 0 : 1));
+    }
 
     // DEFAULT BRAND DATABASE WITH AUTHENTIC TYPOGRAPHY RULES
     const INITIAL_BRAND_PROFILES = {
@@ -927,6 +956,7 @@ Bosch	WM	8.0 kg	SERIES 6	Anti-Tangle Inverter WM	38990	51900	WAJ2426AIN" class="
 
         const rawFeats = localStorage.getItem('hoe_feature_memory');
         featureMemory = rawFeats ? JSON.parse(rawFeats) : JSON.parse(JSON.stringify(INITIAL_FEATURE_MEMORY));
+        mergeDefaultFeatureMemory();
 
         const rawBrands = localStorage.getItem('hoe_brand_profiles');
         brandProfiles = rawBrands ? JSON.parse(rawBrands) : JSON.parse(JSON.stringify(INITIAL_BRAND_PROFILES));
@@ -993,7 +1023,7 @@ Bosch	WM	8.0 kg	SERIES 6	Anti-Tangle Inverter WM	38990	51900	WAJ2426AIN" class="
       const brandConf = brandProfiles[brand] || brandProfiles['Other'] || INITIAL_BRAND_PROFILES['Samsung'];
 
       // Pick 4 features default to this category
-      const availableFeats = featureMemory.filter(f => f.cat === cat || f.cat === 'ALL');
+      const availableFeats = categoryFeaturePool(cat);
       const selectedFeats = overrides.features || availableFeats.slice(0, 4).map(f => ({
         id: f.id,
         label: f.label,
@@ -1006,7 +1036,7 @@ Bosch	WM	8.0 kg	SERIES 6	Anti-Tangle Inverter WM	38990	51900	WAJ2426AIN" class="
         brandColor: overrides.brandColor || brandConf.color,
         customBrandName: overrides.customBrandName || brandConf.customName || '',
         category: cat,
-        layout: overrides.layout || 'std',
+        layout: overrides.layout || ((cat === 'REF' || cat === 'ATTA') ? 'tall' : 'std'),
         series: overrides.series || brandConf.series,
         badge: overrides.badge || brandConf.badge,
         mainSpec: overrides.mainSpec || '55',
@@ -1067,7 +1097,7 @@ Bosch	WM	8.0 kg	SERIES 6	Anti-Tangle Inverter WM	38990	51900	WAJ2426AIN" class="
       // Clean, zero-overflow 4 feature badges
       const featuresHTML = (tag.features || []).slice(0, 4).map(f => {
         const svg = resolveSvgVector(f.svgKey || f.id);
-        const formatted = (f.label || '').replace(/\\n/g, '<br>').replace(/\n/g, '<br>');
+        const formatted = escapeHtml(f.label || '').replace(/\\n/g, '<br>').replace(/\n/g, '<br>');
         return `
           <div class="flex flex-col items-center justify-center text-center px-0.5 overflow-hidden">
             <div class="w-4 h-4 flex items-center justify-center text-slate-900 mb-0.5 shrink-0">
@@ -1351,11 +1381,16 @@ Bosch	WM	8.0 kg	SERIES 6	Anti-Tangle Inverter WM	38990	51900	WAJ2426AIN" class="
         subLbl.textContent = 'Machine Type';
         mainInp.value = '7.5 kg';
         subInp.value = 'Front Load';
+      } else if (cat === 'ATTA') {
+        mainLbl.textContent = 'Motor Power (HP)';
+        subLbl.textContent = 'Grinding Capacity';
+        mainInp.value = '1 HP';
+        subInp.value = '8 kg/hr';
       }
 
-      // Fridge tags are usually the tall card. The dropdown is right there to override.
+      // Fridge and atta-maker tags are usually the tall card. The dropdown is right there to override.
       const layoutSel = document.getElementById('fieldLayout');
-      if (layoutSel) layoutSel.value = (cat === 'REF') ? 'tall' : 'std';
+      if (layoutSel) layoutSel.value = (cat === 'REF' || cat === 'ATTA') ? 'tall' : 'std';
 
       renderFeatureSlotSelectors(cat);
       syncLivePreview();
@@ -1389,7 +1424,7 @@ Bosch	WM	8.0 kg	SERIES 6	Anti-Tangle Inverter WM	38990	51900	WAJ2426AIN" class="
       const container = document.getElementById('featureSlotEditorContainer');
       container.innerHTML = '';
 
-      const available = featureMemory.filter(f => f.cat === category || f.cat === 'ALL');
+      const available = categoryFeaturePool(category);
 
       for (let i = 0; i < 4; i++) {
         const item = available[i] || available[0] || { id: 'resolution_4k', label: 'Feature', svgKey: 'resolution_4k' };
@@ -1689,6 +1724,8 @@ Bosch	WM	8.0 kg	SERIES 6	Anti-Tangle Inverter WM	38990	51900	WAJ2426AIN" class="
             subSpec = (!isNaN(inch)) ? `(${Math.round(inch * 2.54)} cm)` : '';
           } else if (category === 'REF') {
             subSpec = 'Double Door';
+          } else if (category === 'ATTA') {
+            subSpec = 'Atta Maker';
           } else {
             subSpec = 'Front Load';
           }
@@ -1733,7 +1770,7 @@ Bosch	WM	8.0 kg	SERIES 6	Anti-Tangle Inverter WM	38990	51900	WAJ2426AIN" class="
             </div>
             <div>
               <div class="font-bold text-slate-200 text-[11px] leading-tight">${f.id}</div>
-              <div class="text-[9px] text-slate-400 font-mono">${f.cat} &bull; ${f.label.replace('\n', ' ')}</div>
+              <div class="text-[9px] text-slate-400 font-mono">${f.cat} &bull; ${escapeHtml(f.label.replace('\n', ' '))}</div>
             </div>
           </div>
           <button onclick="removeFeatureFromMemory(${idx})" class="text-rose-400 hover:text-rose-300 font-bold px-1.5 py-0.5 rounded text-xs">&times;</button>
@@ -1873,6 +1910,7 @@ Bosch	WM	8.0 kg	SERIES 6	Anti-Tangle Inverter WM	38990	51900	WAJ2426AIN" class="
         try {
           const parsed = JSON.parse(e.target.result);
           if (parsed.features) featureMemory = parsed.features;
+          mergeDefaultFeatureMemory();
           if (parsed.brands) brandProfiles = parsed.brands;
           if (parsed.queue) tagQueue = parsed.queue;
           if (parsed.customSvgs) customSvgDict = parsed.customSvgs;
@@ -1909,7 +1947,7 @@ Bosch	WM	8.0 kg	SERIES 6	Anti-Tangle Inverter WM	38990	51900	WAJ2426AIN" class="
 
       document.getElementById('fieldCategory').value = cfg.cat;
       handleCategorySelection();
-      document.getElementById('fieldLayout').value = cfg.cat === 'REF' ? 'tall' : 'std';
+      document.getElementById('fieldLayout').value = (cfg.cat === 'REF' || cfg.cat === 'ATTA') ? 'tall' : 'std';
       document.getElementById('fieldBrand').value = cfg.brand;
       handleBrandSelection();
       document.getElementById('fieldMainSpec').value = cfg.size;
@@ -2608,7 +2646,7 @@ Bosch	WM	8.0 kg	SERIES 6	Anti-Tangle Inverter WM	38990	51900	WAJ2426AIN" class="
        otherwise every requested tag would print the same fallback glyph. */
     function requestToTag(t) {
       const category = String(t.category || 'TV').toUpperCase();
-      const pool = featureMemory.filter(f => f.cat === category || f.cat === 'ALL');
+      const pool = categoryFeaturePool(category);
       const used = {};
       const labels = (t.featureLabels || []).filter(Boolean).slice(0, 4);
       const ids    = (t.featureIds || []).filter(Boolean).slice(0, 4);
@@ -2637,7 +2675,7 @@ Bosch	WM	8.0 kg	SERIES 6	Anti-Tangle Inverter WM	38990	51900	WAJ2426AIN" class="
         // the category default (fridges print tall).
         layout: (requestedLayout === 'tall' || requestedLayout === 'std')
           ? requestedLayout
-          : (category === 'REF' ? 'tall' : 'std'),
+          : ((category === 'REF' || category === 'ATTA') ? 'tall' : 'std'),
         brand:    t.brand,
         series:   t.series,
         badge:    t.badge,
@@ -2778,6 +2816,7 @@ Bosch	WM	8.0 kg	SERIES 6	Anti-Tangle Inverter WM	38990	51900	WAJ2426AIN" class="
       try {
         if (Array.isArray(data.queue)) tagQueue = data.queue;
         if (Array.isArray(data.featureMemory)) featureMemory = data.featureMemory;
+        mergeDefaultFeatureMemory();
         if (data.brandProfiles && typeof data.brandProfiles === 'object') brandProfiles = data.brandProfiles;
         if (data.customSvgs && typeof data.customSvgs === 'object') customSvgDict = data.customSvgs;
         if (Array.isArray(data.catalog)) persistCatalog(data.catalog);
