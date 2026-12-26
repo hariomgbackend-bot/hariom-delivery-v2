@@ -1,6 +1,29 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ── Stock Audit ──────────────────────────────────────────────
+    // Privilege enforcement for this feature lives in server.js, NOT here.
+    // Staff authenticate with a custom PIN JWT and therefore carry no
+    // `request.auth` identity, so rules cannot evaluate `canAuditStock`.
+    // The API (JWT + live staff_users read) is the gate:
+    //   POST /stock-audit            → admin only
+    //   POST /stock-audit/:id/count  → admin, or canAuditStock === true
+    //   GET  /stock-audit/:id/logs   → admin only
+    // These paths are read/written by the server's Firestore SDK, which
+    // also arrives unauthenticated, so the rule below stays open.
+    match /stock_audits/{auditId} {
+      allow read, write: if true;
+      match /items/{itemId} { allow read, write: if true; }
+      match /logs/{logId}   { allow read, write: if true; }
+    }
+
+    // Shared stock-location list (stock_settings/audit_locations).
+    // Same enforcement note as above: admin-only via the API.
+    match /stock_settings/{docId} {
+      allow read, write: if true;
+    }
+
     match /{document=**} {
       allow read, write: if true;
     }

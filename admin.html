@@ -1560,6 +1560,11 @@
       Staff
     </button>
 
+    <button class="sidebar-item" id="nav-stock-audit" onclick="showView('stock-audit')">
+      <span class="material-symbols-outlined">inventory_2</span>
+      Stock Audit
+    </button>
+
     <button class="sidebar-item" id="nav-calendar" onclick="showView('calendar')">
       <span class="material-symbols-outlined">calendar_month</span>
       Calendar
@@ -2164,11 +2169,92 @@
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Name</th><th>Phone</th><th>Role</th><th>Store</th><th>Email</th><th>Status</th><th>Created</th><th>Leads</th><th>Tickets Raised</th><th>Tickets Logged</th><th></th></tr></thead>
-            <tbody id="staffTableBody"><tr><td colspan="11" style="padding:0;border:none;"><div class="skeleton" style="height:40px;width:100%;margin:6px 0;"></div><div class="skeleton" style="height:40px;width:100%;margin:6px 0;"></div><div class="skeleton" style="height:40px;width:100%;margin:6px 0;"></div><div class="skeleton" style="height:40px;width:100%;margin:6px 0;"></div></td></tr></tbody>
+            <thead><tr><th>Name</th><th>Phone</th><th>Role</th><th>Store</th><th>Email</th><th>Status</th><th>Created</th><th>Leads</th><th>Tickets Raised</th><th>Tickets Logged</th><th>Stock Audit</th><th></th></tr></thead>
+            <tbody id="staffTableBody"><tr><td colspan="12" style="padding:0;border:none;"><div class="skeleton" style="height:40px;width:100%;margin:6px 0;"></div><div class="skeleton" style="height:40px;width:100%;margin:6px 0;"></div><div class="skeleton" style="height:40px;width:100%;margin:6px 0;"></div><div class="skeleton" style="height:40px;width:100%;margin:6px 0;"></div></td></tr></tbody>
           </table>
         </div>
       </div>
+    </section>
+
+    <!-- ════ VIEW: STOCK AUDIT ════ -->
+    <section id="view-stock-audit" style="display:none;">
+      <div class="section-heading">
+        <div>
+          <div class="section-title-lg">Stock Audit</div>
+          <div class="section-subtitle">Monthly Tally stock vs. multi-location physical count</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button onclick="saAnalyze()" style="padding:10px 16px;font-size:12px;font-weight:700;border:none;border-radius:10px;cursor:pointer;background:rgba(255,183,77,0.15);color:#ff9800;">Analyze Full Audit</button>
+          <button onclick="saExportXlsx()" style="padding:10px 16px;font-size:12px;font-weight:700;border:none;border-radius:10px;cursor:pointer;background:rgba(78,222,163,0.12);color:var(--tertiary);">Export Variance XLSX</button>
+        </div>
+      </div>
+
+      <!-- Stock locations -->
+      <div style="background:var(--surface-container-low);border-radius:16px;padding:16px;margin-bottom:16px;border:1px solid var(--outline-variant);">
+        <div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:var(--on-surface-variant);margin-bottom:10px;">Stock Locations</div>
+        <div id="saLocationChips" style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:11px;font-size:12px;color:var(--on-surface-variant);">Loading…</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input id="saNewLocation" placeholder="e.g. Alandi Basement" onkeydown="if(event.key==='Enter'){event.preventDefault();saAddLocation();}" style="flex:1;min-width:180px;padding:9px 12px;background:var(--surface-container-high);border:none;border-radius:10px;font-family:'Inter',sans-serif;font-size:13px;color:var(--on-surface);outline:none;">
+          <button onclick="saAddLocation()" style="padding:9px 16px;font-size:12px;font-weight:700;border:none;border-radius:10px;cursor:pointer;background:rgba(78,222,163,0.14);color:var(--tertiary);">+ Add Location</button>
+        </div>
+        <div style="font-size:10px;color:var(--on-surface-variant);margin-top:9px;line-height:1.6;">Adding applies to the loaded snapshot and to future uploads. Removing a location discards its counts but keeps the audit log.</div>
+      </div>
+
+      <!-- Upload / pick snapshot -->
+      <div style="background:var(--surface-container-low);border-radius:16px;padding:18px;margin-bottom:18px;border:1px solid var(--outline-variant);">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
+          <div style="min-width:150px;">
+            <label style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--on-surface-variant);display:block;margin-bottom:6px;">Audit Month *</label>
+            <input id="saMonth" type="month" style="width:100%;padding:9px 12px;background:var(--surface-container-high);border:none;border-radius:10px;font-family:'Inter',sans-serif;font-size:13px;color:var(--on-surface);outline:none;">
+          </div>
+          <div style="flex:1;min-width:220px;">
+            <label style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--on-surface-variant);display:block;margin-bottom:6px;">Tally Stock Group Summary (.xlsx / .csv)</label>
+            <input id="saFile" type="file" accept=".xlsx,.xls,.csv" style="width:100%;padding:7px 10px;background:var(--surface-container-high);border:none;border-radius:10px;font-family:'Inter',sans-serif;font-size:12px;color:var(--on-surface);">
+          </div>
+          <div style="min-width:170px;">
+            <label style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--on-surface-variant);display:block;margin-bottom:6px;">Open Snapshot</label>
+            <select id="saAuditPick" onchange="saLoadAudit(this.value)" style="width:100%;padding:9px 12px;background:var(--surface-container-high);border:none;border-radius:10px;font-family:'Inter',sans-serif;font-size:13px;color:var(--on-surface);outline:none;-webkit-appearance:none;">
+              <option value="">— none loaded —</option>
+            </select>
+          </div>
+          <button id="saUploadBtn" onclick="saUpload()" style="padding:10px 18px;font-size:13px;font-weight:700;border:none;border-radius:10px;cursor:pointer;background:linear-gradient(135deg,var(--primary-container),var(--primary));color:var(--on-primary-container);">Upload &amp; Parse</button>
+        </div>
+        <div id="saUploadMsg" style="font-size:12px;font-weight:600;margin-top:10px;min-height:16px;"></div>
+      </div>
+
+      <!-- Pre-audit anomalies -->
+      <div id="saAnomalyCard" style="display:none;background:rgba(255,180,171,0.08);border:1px solid rgba(255,180,171,0.3);border-radius:14px;padding:14px 16px;margin-bottom:18px;">
+        <div style="font-size:12px;font-weight:800;color:var(--error);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">Pre-Audit Tally Issues</div>
+        <div id="saAnomalyList" style="font-size:12px;color:var(--on-surface-variant);line-height:1.7;"></div>
+      </div>
+
+      <!-- Summary -->
+      <div id="saSummary" style="display:none;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:18px;"></div>
+
+      <!-- Filters -->
+      <div id="saFilterBar" style="display:none;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center;">
+        <input id="saSearch" placeholder="Search SKU (spaces ignored)" oninput="saRender()" style="flex:1;min-width:200px;padding:9px 14px;background:var(--surface-container-high);border:none;border-radius:10px;font-family:'Inter',sans-serif;font-size:13px;color:var(--on-surface);outline:none;">
+        <select id="saCatFilter" onchange="saRender()" style="padding:9px 12px;background:var(--surface-container-high);border:none;border-radius:10px;font-family:'Inter',sans-serif;font-size:12px;color:var(--on-surface);outline:none;"><option value="">All categories</option></select>
+        <select id="saBrandFilter" onchange="saRender()" style="padding:9px 12px;background:var(--surface-container-high);border:none;border-radius:10px;font-family:'Inter',sans-serif;font-size:12px;color:var(--on-surface);outline:none;"><option value="">All brands</option></select>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;" id="saStatusChips">
+          <button class="sa-chip active" data-status="all" onclick="saSetStatus('all')" style="padding:5px 12px;border:1px solid var(--outline-variant);border-radius:20px;font-size:11px;font-weight:700;cursor:pointer;background:var(--surface-container-high);color:var(--on-surface);">All</button>
+          <button class="sa-chip" data-status="grey" onclick="saSetStatus('grey')" style="padding:5px 12px;border:1px solid var(--outline-variant);border-radius:20px;font-size:11px;font-weight:700;cursor:pointer;background:var(--surface-container-high);color:var(--on-surface);">Not Counted</button>
+          <button class="sa-chip" data-status="green" onclick="saSetStatus('green')" style="padding:5px 12px;border:1px solid var(--outline-variant);border-radius:20px;font-size:11px;font-weight:700;cursor:pointer;background:var(--surface-container-high);color:var(--on-surface);">Matched</button>
+          <button class="sa-chip" data-status="yellow" onclick="saSetStatus('yellow')" style="padding:5px 12px;border:1px solid var(--outline-variant);border-radius:20px;font-size:11px;font-weight:700;cursor:pointer;background:var(--surface-container-high);color:var(--on-surface);">Short</button>
+          <button class="sa-chip" data-status="red" onclick="saSetStatus('red')" style="padding:5px 12px;border:1px solid var(--outline-variant);border-radius:20px;font-size:11px;font-weight:700;cursor:pointer;background:var(--surface-container-high);color:var(--on-surface);">Excess</button>
+        </div>
+      </div>
+
+      <div id="saTableWrap" style="display:none;" class="table-wrap">
+        <table>
+          <thead><tr id="saThead"><th>SKU</th><th>Category</th><th>Brand</th><th style="text-align:center;">Tally</th></tr></thead>
+          <tbody id="saTableBody"></tbody>
+        </table>
+      </div>
+      <div id="saEmpty" style="text-align:center;padding:40px 20px;color:var(--on-surface-variant);font-size:13px;">Upload a Tally <em>Stock Group Summary</em> export to begin, or open an existing snapshot.</div>
+
+      <!-- Analysis results -->
+      <div id="saAnalysis" style="display:none;margin-top:22px;"></div>
     </section>
 
     <!-- ════ VIEW: CALENDAR ════ -->
@@ -2705,6 +2791,7 @@ const VIEW_LABELS = {
   'service-count': 'Service Tickets',
   map:             'Driver Map View',
   staff:           'Manage Staff',
+  'stock-audit':   'Stock Audit',
   calendar:        'Calendar',
   brands:          'Brand Management',
   'price-guide':   'Price Guide',
@@ -2723,7 +2810,7 @@ let currentAdminView = 'deliveries';
 function showView(view) {
   currentAdminView = view;
   ['categories','models'].forEach(k => { const n = document.getElementById('nav-' + k); if (n) n.classList.remove('active'); });
-  ['deliveries','payout','storage','service-count','map','staff','calendar','brands','price-guide','slabs','stores','enquiry-form','attendance','permissions','product-normalizer','links','gbpilot','activity-log'].forEach(v => {
+  ['deliveries','payout','storage','service-count','map','staff','calendar','brands','price-guide','slabs','stores','enquiry-form','attendance','permissions','product-normalizer','links','gbpilot','activity-log','stock-audit'].forEach(v => {
     const el = document.getElementById('view-' + v);
     if (el) {
       el.style.display = v === view ? '' : 'none';
@@ -2741,6 +2828,7 @@ function showView(view) {
   if (view === 'service-count')   { initSCAllTicketsToggle(); loadServiceCount(); }
   if (view === 'map')             { initMapView(); }
   if (view === 'staff')           { loadStaff(); }
+  if (view === 'stock-audit')     { saInit(); }
   if (view === 'calendar')        { adCalLoadData(); }
   if (view === 'brands')          { loadBrands(); }
   if (view === 'price-guide')     { pgLoadData(); }
@@ -2756,6 +2844,662 @@ function showView(view) {
   if (view === 'links')               { _initLinkUrls(); }
   if (view === 'gbpilot')             { bootGbpilot(); }
   if (view === 'activity-log')        { loadActivityLog(); }
+}
+
+/* ════════════════════════════════════════════════
+   STOCK AUDIT (admin) — Tally upload, traffic lights, analysis
+════════════════════════════════════════════════ */
+const SA_TWO_WORD_BRANDS = ["D FREEZE", "VISI COOLER"];
+// Used only when the server has no /stock-audit/locations route yet (older
+// deploy). Keeping the upload body correct stops snapshots reverting to
+// placeholder locations until the server is redeployed.
+const SA_DEFAULT_LOCATIONS = ["Alandi Store", "Dhanore Store", "Alandi Basement", "Mauli Godown"];
+let saAudit   = null;   // { auditId, locations, items, anomalies, sheets }
+let saStatusFilter = 'all';
+let saListLoaded = false;
+let saLocations = [];   // shared location list (drives new uploads)
+
+function saRenderLocations() {
+  const el = document.getElementById('saLocationChips');
+  if (!el) return;
+  if (!saLocations.length) { el.innerHTML = '<span>No locations configured yet.</span>'; return; }
+  el.innerHTML = saLocations.map(l => `
+    <span style="display:inline-flex;align-items:center;gap:8px;padding:5px 6px 5px 12px;border-radius:20px;font-size:12px;font-weight:700;background:var(--surface-container-high);color:var(--on-surface);border:1px solid var(--outline-variant);">
+      ${escHtml(l)}
+      <button onclick="saRemoveLocation('${escHtml(l)}')" title="Remove ${escHtml(l)}" style="width:19px;height:19px;border:none;border-radius:50%;cursor:pointer;background:rgba(255,180,171,0.18);color:var(--error);font-size:14px;line-height:1;font-weight:800;padding:0;">×</button>
+    </span>`).join('');
+}
+
+async function saLoadLocations() {
+  try {
+    const r = await authFetch(`${BASE_URL}/stock-audit/locations`);
+    if (r.ok) {
+      const d = await r.json();
+      if (Array.isArray(d.locations) && d.locations.length) {
+        saLocations = d.locations;
+        saRenderLocations();
+        return;
+      }
+    }
+  } catch (e) { /* fall through */ }
+  if (!saLocations.length) saLocations = [...SA_DEFAULT_LOCATIONS];
+  saRenderLocations();
+}
+
+async function saAddLocation() {
+  const inp = document.getElementById('saNewLocation');
+  const name = (inp?.value || '').trim();
+  if (!name) return;
+  try {
+    const r = await authFetch(`${BASE_URL}/stock-audit/locations`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, auditId: saAudit?.auditId || '' })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return showToast(r.status === 404
+      ? 'Server is running an older version — redeploy to edit locations.'
+      : (d.error || 'Could not add location.'), 'error');
+    saLocations = d.locations || saLocations;
+    if (inp) inp.value = '';
+    saRenderLocations();
+    showToast(`"${name}" added.`, 'success');
+    if (saAudit?.auditId) await saLoadAudit(saAudit.auditId);
+  } catch (e) { showToast('Network error.', 'error'); }
+}
+
+async function saRemoveLocation(name) {
+  if (!name) return;
+  const auditId = saAudit?.auditId || '';
+  if (!confirm(`Remove the location "${name}"?\n\nThis also applies to future uploads.`)) return;
+  const base = `${BASE_URL}/stock-audit/locations/${encodeURIComponent(name)}`;
+  const url = auditId ? `${base}?auditId=${encodeURIComponent(auditId)}` : base;
+  try {
+    let r = await authFetch(url, { method: 'DELETE' });
+    if (r.status === 409) {
+      const e = await r.json().catch(() => ({}));
+      if (!confirm(`${e.affected || 'Some'} SKU(s) already have counts at "${name}".\n\nRemove it anyway and discard those counts? The audit log is kept.`)) return;
+      r = await authFetch(url + (auditId ? '&' : '?') + 'force=true', { method: 'DELETE' });
+    }
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return showToast(r.status === 404
+      ? 'Server is running an older version — redeploy to edit locations.'
+      : (d.error || 'Could not remove location.'), 'error');
+    saLocations = d.locations || saLocations;
+    saRenderLocations();
+    showToast(`"${name}" removed.`, 'success');
+    if (auditId) await saLoadAudit(auditId);
+  } catch (e) { showToast('Network error.', 'error'); }
+}
+
+function saMsg(txt, color) {
+  const el = document.getElementById('saUploadMsg');
+  if (!el) return;
+  el.textContent = txt || '';
+  el.style.color = color || 'var(--on-surface-variant)';
+}
+
+async function saInit() {
+  const m = document.getElementById('saMonth');
+  if (m && !m.value) m.value = new Date().toISOString().slice(0, 7);
+  await saLoadLocations();
+  if (!saListLoaded) { saListLoaded = true; await saLoadAudits(); }
+}
+
+async function saLoadAudits() {
+  try {
+    const r = await authFetch(`${BASE_URL}/stock-audit`);
+    if (!r.ok) return;
+    const list = await r.json();
+    const sel = document.getElementById('saAuditPick');
+    if (!sel) return;
+    sel.innerHTML = '<option value="">— none loaded —</option>' +
+      list.map(a => `<option value="${escHtml(a.id)}">${escHtml(a.month)} · ${a.itemCount} SKUs</option>`).join('');
+  } catch (e) { /* non-fatal */ }
+}
+
+/* ── Tally parsing ── */
+function saNorm(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+
+function saSplitBrand(tallyName, category) {
+  const up = String(tallyName || '').toUpperCase();
+  const isCommercial = /COMMERCIAL/i.test(category || '');
+  if (isCommercial) {
+    for (const b of SA_TWO_WORD_BRANDS) {
+      if (up.startsWith(b + ' ') || up.startsWith(b + '-')) {
+        return { brand: b, subType: up.slice(b.length, b.length + 14).trim().split(/\s+/)[0] || '' };
+      }
+    }
+  }
+  const parts = up.split(/\s+/).filter(Boolean);
+  return { brand: parts[0] || '', subType: parts[1] || '' };
+}
+
+function saParseQty(raw) {
+  if (raw === null || raw === undefined || String(raw).trim() === '') return { qty: 0, blank: true };
+  if (typeof raw === 'number') return { qty: raw, blank: false };
+  const s = String(raw).replace(/,/g, '').trim();
+  const m = s.match(/-?\d+(\.\d+)?/);
+  if (!m) return { qty: 0, blank: true };
+  let qty = Number(m[0]);
+  if (/^\(\s*\d/.test(s) && qty > 0) qty = -qty;   // Tally prints negatives as "(5)"
+  return { qty, blank: false };
+}
+
+function saDateRangeOfSheet(grid) {
+  // Tally prints both "1-Apr-26 to 30-Nov-26" and "01/04/2026 – 30/11/2026".
+  const re = /(\d{1,2}[-/.\s](?:[A-Za-z]{3,9}|\d{1,2})[-/.\s]\d{2,4})/g;
+  const found = [];
+  for (let i = 0; i < Math.min(grid.length, 16); i++) {
+    const line = (grid[i] || []).join(' ');
+    const hits = line.match(re);
+    if (hits) found.push(...hits.map(h => h.replace(/\s+/g, '-').toUpperCase()));
+  }
+  if (!found.length) return null;
+  return found.length > 1 ? `${found[0]} – ${found[found.length - 1]}` : found[0];
+}
+
+async function saParseFile(file) {
+  saMsg('Parsing…');
+  const buf = await file.arrayBuffer();
+  const wb  = XLSX.read(buf, { type: 'array' });
+  const items = [], sheets = [], anomalies = [];
+  const seen = new Set();
+
+  wb.SheetNames.forEach(sheetName => {
+    const category = String(sheetName).trim();
+    const grid = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '', blankrows: true, raw: false });
+    if (!grid.length) return;
+
+    // Locate the "Particulars" header row (tolerate "Particulars:" etc.).
+    let headerRow = -1;
+    for (let i = 0; i < Math.min(grid.length, 60); i++) {
+      if ((grid[i] || []).some(c => /particular/i.test(String(c)))) { headerRow = i; break; }
+    }
+    if (headerRow === -1) {
+      anomalies.push({ type: 'sheet-skipped', detail: `${category}: no "Particulars" header row found` });
+      return;
+    }
+
+    const isLabelRow = name =>
+      /^(particulars|closing balance|opening balance|inwards|outwards|quantity|unit|units|rate|value|amount)$/i.test(name);
+
+    // Collect data rows first, keeping every cell: Tally merges "Closing
+    // Balance" across columns, so the header index is not always where the
+    // numbers actually sit.
+    const dataRows = [];
+    for (let i = headerRow + 1; i < grid.length; i++) {
+      const row = grid[i] || [];
+      const name = String(row[0] || '').trim();
+      if (/^grand\s*total/i.test(name)) break;
+      if (!name || isLabelRow(name) || !/[A-Za-z]/.test(name)) continue;
+      dataRows.push({ name, cells: row });
+    }
+    if (!dataRows.length) return;
+
+    const maxCols = Math.max(...dataRows.map(r => r.cells.length), 2);
+    const filledIn = c => dataRows.reduce((n, r) => n + (String(r.cells[c] ?? '').trim() ? 1 : 0), 0);
+
+    // Collect the labelled columns. Tally repeats "Quantity" under every value
+    // column, so only "Closing Balance" identifies the one we want.
+    let cbCol = -1;
+    const qtyCols = [];
+    for (let r = headerRow; r < Math.min(grid.length, headerRow + 4); r++) {
+      const row = grid[r] || [];
+      for (let c = 1; c < row.length; c++) {
+        const t = String(row[c] || '');
+        if (cbCol === -1 && /closing\s*balance/i.test(t)) cbCol = c;
+        if (/quantity/i.test(t) && !qtyCols.includes(c)) qtyCols.push(c);
+      }
+    }
+
+    // Priority: a filled "Closing Balance" column, then a filled "Quantity"
+    // column, then whichever column actually holds data.
+    let qtyCol = -1, qtyLabel = '';
+    if (cbCol !== -1 && filledIn(cbCol) > 0) {
+      qtyCol = cbCol; qtyLabel = 'Closing Balance';
+    } else {
+      const q = qtyCols.find(c => filledIn(c) > 0);
+      if (q !== undefined) { qtyCol = q; qtyLabel = 'Quantity'; }
+    }
+    if (qtyCol === -1) {
+      let best = 1, bestFilled = 0;
+      for (let c = 1; c < maxCols; c++) {
+        const f = filledIn(c);
+        if (f > bestFilled) { bestFilled = f; best = c; }
+      }
+      qtyCol = best; qtyLabel = 'Auto';
+    }
+    qtyLabel += ` · col ${qtyCol + 1}`;
+
+    const range = saDateRangeOfSheet(grid);
+    let rows = 0, withQty = 0;
+    dataRows.forEach(({ name, cells }) => {
+      const parsed = saParseQty(cells[qtyCol]);
+      const { brand, subType } = saSplitBrand(name, category);
+      const key = category + '|' + name;
+      if (seen.has(key)) return;
+      seen.add(key);
+
+      items.push({
+        category, subType, brand, tallyName: name,
+        normalizedSearch: saNorm(name),
+        tallyQty: parsed.qty, wasBlank: parsed.blank
+      });
+      rows++;
+      if (!parsed.blank) withQty++;
+
+      if (parsed.qty < 0)  anomalies.push({ type: 'negative', category, tallyName: name, tallyQty: parsed.qty });
+      if (parsed.blank)    anomalies.push({ type: 'blank', category, tallyName: name, tallyQty: 0 });
+    });
+
+    if (rows && withQty === 0) {
+      anomalies.push({
+        type: 'no-quantity',
+        detail: `${category}: read ${rows} SKUs but found no quantities in column ${qtyCol + 1}`
+      });
+    }
+    sheets.push({ name: category, dateRange: range, rows, qtyLabel, qtyColumn: qtyCol + 1, withQty });
+  });
+
+  // Date-range mismatch across sheets
+  const ranges = [...new Set(sheets.map(s => s.dateRange).filter(Boolean))];
+  if (ranges.length > 1) {
+    anomalies.push({ type: 'date-range', detail: `Sheets span different periods: ${ranges.join(' | ')}` });
+  }
+
+  return { items, sheets, anomalies };
+}
+
+/* ── Upload ── */
+async function saUpload() {
+  const fileEl = document.getElementById('saFile');
+  const monthEl = document.getElementById('saMonth');
+  const btn = document.getElementById('saUploadBtn');
+  const auditId = String(monthEl?.value || '').trim();
+  if (!auditId) return saMsg('Pick the audit month first.', 'var(--error)');
+  if (!fileEl?.files?.length) return saMsg('Choose a Tally export file.', 'var(--error)');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(auditId)) return saMsg('Audit month must be YYYY-MM.', 'var(--error)');
+
+  btn.disabled = true;
+  try {
+    const parsed = await saParseFile(fileEl.files[0]);
+    if (!parsed.items.length) return saMsg('No SKU rows found — check the sheet layout.', 'var(--error)');
+
+    const neg = parsed.anomalies.filter(a => a.type === 'negative').length;
+    const blank = parsed.anomalies.filter(a => a.type === 'blank').length;
+    const withQty = parsed.sheets.reduce((n, s) => n + (s.withQty || 0), 0);
+    const colNote = parsed.sheets.map(s => `${s.name}: ${s.withQty || 0}/${s.rows} qty (col ${s.qtyColumn})`).join(' · ');
+
+    if (withQty === 0) {
+      if (!confirm(`No quantity values were detected for ${parsed.items.length} SKUs.\n\n${colNote}\n\nUpload anyway with every Tally quantity set to 0?`)) {
+        return saMsg('Upload cancelled — no quantities detected. Check the sheet layout.', 'var(--error)');
+      }
+    }
+    saMsg(`Parsed ${parsed.items.length} SKUs · ${colNote} · ${neg} negative · ${blank} blank. Saving…`, 'var(--amber)');
+
+    const body = {
+      auditId, month: auditId,
+      locations: saLocations,
+      sheets: parsed.sheets, anomalies: parsed.anomalies.slice(0, 500),
+      items: parsed.items
+    };
+    let r = await authFetch(`${BASE_URL}/stock-audit`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    if (r.status === 409) {
+      if (!confirm(`Audit ${auditId} already exists. Replace its snapshot and all counts?`)) {
+        return saMsg('Upload cancelled — existing snapshot kept.', 'var(--on-surface-variant)');
+      }
+      body.overwrite = true;
+      r = await authFetch(`${BASE_URL}/stock-audit`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+      });
+    }
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}));
+      return saMsg('Upload failed: ' + (e.error || r.status), 'var(--error)');
+    }
+    saMsg(`Saved ${parsed.items.length} SKUs to audit ${auditId}.`, 'var(--tertiary)');
+    saListLoaded = false;
+    await saInit();
+    document.getElementById('saAuditPick').value = auditId;
+    await saLoadAudit(auditId);
+  } catch (err) {
+    saMsg('Upload error: ' + err.message, 'var(--error)');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* ── Load + render ── */
+async function saLoadAudit(auditId) {
+  if (!auditId) {
+    saAudit = null;
+    document.getElementById('saTableWrap').style.display = 'none';
+    document.getElementById('saFilterBar').style.display = 'none';
+    document.getElementById('saSummary').style.display = 'none';
+    document.getElementById('saEmpty').style.display = '';
+    document.getElementById('saAnalysis').style.display = 'none';
+    return;
+  }
+  saMsg('Loading snapshot…');
+  try {
+    const r = await authFetch(`${BASE_URL}/stock-audit/${encodeURIComponent(auditId)}`);
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}));
+      return saMsg('Load failed: ' + (e.error || r.status), 'var(--error)');
+    }
+    saAudit = await r.json();
+    saMsg('');
+    saBuildFilters();
+    saRenderAnomalies();
+    saRender();
+  } catch (err) {
+    saMsg('Load error: ' + err.message, 'var(--error)');
+  }
+}
+
+function saTotalPhys(it) {
+  let t = 0;
+  (saAudit?.locations || []).forEach(l => {
+    const c = it.counts?.[l] || {};
+    t += (Number(c.display) || 0) + (Number(c.stock) || 0);
+  });
+  return t;
+}
+
+function saStatusOf(it) {
+  const total = saTotalPhys(it);
+  const tally = Number(it.tallyQty) || 0;
+  if (total === 0) return 'grey';
+  if (total === tally) return 'green';
+  if (total < tally) return 'yellow';
+  return 'red';
+}
+
+const SA_STATUS_META = {
+  grey:   { bg: 'rgba(148,163,184,0.12)', fg: '#94a3b8', label: 'Not Counted' },
+  green:  { bg: 'rgba(78,222,163,0.14)',  fg: 'var(--tertiary)', label: 'Matched' },
+  yellow: { bg: 'rgba(255,183,77,0.15)',  fg: '#ff9800',   label: 'Short' },
+  red:    { bg: 'rgba(255,180,171,0.15)', fg: 'var(--error)', label: 'Excess' }
+};
+
+function saBuildFilters() {
+  const cats = [...new Set(saAudit.items.map(i => i.category).filter(Boolean))].sort();
+  const brands = [...new Set(saAudit.items.map(i => i.brand).filter(Boolean))].sort();
+  const catSel = document.getElementById('saCatFilter');
+  const brandSel = document.getElementById('saBrandFilter');
+  if (catSel) catSel.innerHTML = '<option value="">All categories</option>' + cats.map(c => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join('');
+  if (brandSel) brandSel.innerHTML = '<option value="">All brands</option>' + brands.map(b => `<option value="${escHtml(b)}">${escHtml(b)}</option>`).join('');
+}
+
+function saRenderAnomalies() {
+  const card = document.getElementById('saAnomalyCard');
+  const list = document.getElementById('saAnomalyList');
+  const a = saAudit?.anomalies || [];
+  if (!a.length) { card.style.display = 'none'; return; }
+  card.style.display = '';
+  const neg = a.filter(x => x.type === 'negative');
+  const blank = a.filter(x => x.type === 'blank');
+  const dr = a.filter(x => x.type === 'date-range');
+  const skipped = a.filter(x => x.type === 'sheet-skipped');
+  const noQty = a.filter(x => x.type === 'no-quantity');
+  const bits = [];
+  if (noQty.length) bits.push(`<div>🔴 <strong>Quantity column not detected:</strong> ${noQty.map(x => escHtml(x.detail)).join('; ')}</div>`);
+  if (dr.length) bits.push(`<div>⚠️ <strong>Date range mismatch:</strong> ${dr.map(x => escHtml(x.detail)).join('; ')}</div>`);
+  if (neg.length) bits.push(`<div>🔴 <strong>${neg.length} negative stock row${neg.length > 1 ? 's' : ''}</strong> — ${neg.slice(0, 6).map(x => `${escHtml(x.tallyName)} (${x.tallyQty})`).join(', ')}${neg.length > 6 ? '…' : ''}</div>`);
+  if (blank.length) bits.push(`<div>⚪ <strong>${blank.length} blank quantit${blank.length > 1 ? 'ies' : 'y'}</strong> treated as 0 — ${blank.slice(0, 6).map(x => escHtml(x.tallyName)).join(', ')}${blank.length > 6 ? '…' : ''}</div>`);
+  if (skipped.length) bits.push(`<div>ℹ️ ${skipped.map(x => escHtml(x.detail)).join('; ')}</div>`);
+  list.innerHTML = bits.join('');
+}
+
+function saSetStatus(s) {
+  saStatusFilter = s;
+  document.querySelectorAll('#saStatusChips .sa-chip').forEach(c => {
+    const on = c.dataset.status === s;
+    c.style.background = on ? 'var(--primary-container)' : 'var(--surface-container-high)';
+    c.style.color = on ? '#fff' : 'var(--on-surface)';
+    c.style.borderColor = on ? 'transparent' : 'var(--outline-variant)';
+  });
+  saRender();
+}
+
+function saRender() {
+  if (!saAudit) return;
+  const locs = saAudit.locations || [];
+  const q = saNorm(document.getElementById('saSearch')?.value || '');
+  const cat = document.getElementById('saCatFilter')?.value || '';
+  const brand = document.getElementById('saBrandFilter')?.value || '';
+
+  const rows = saAudit.items.filter(it =>
+    (!q || (it.normalizedSearch || saNorm(it.tallyName)).includes(q)) &&
+    (!cat || it.category === cat) &&
+    (!brand || it.brand === brand) &&
+    (saStatusFilter === 'all' || saStatusOf(it) === saStatusFilter)
+  );
+
+  // Header
+  document.getElementById('saThead').innerHTML =
+    '<th>SKU</th><th>Category</th><th>Brand</th><th style="text-align:center;">Tally</th>' +
+    locs.map(l => `<th style="text-align:center;">${escHtml(l)}<div style="font-size:9px;font-weight:600;opacity:.6;">disp / stk</div></th>`).join('') +
+    '<th style="text-align:center;">Total Phys</th><th style="text-align:center;">Status</th>';
+
+  document.getElementById('saTableBody').innerHTML = rows.slice(0, 500).map(it => {
+    const st = saStatusOf(it);
+    const meta = SA_STATUS_META[st];
+    const total = saTotalPhys(it);
+    const cells = locs.map(l => {
+      const c = it.counts?.[l] || {};
+      const d = Number(c.display) || 0, s = Number(c.stock) || 0;
+      const dim = d + s === 0 ? 'opacity:.4;' : '';
+      return `<td style="text-align:center;font-size:12px;${dim}"><span style="font-weight:700;">${d}</span> / <span style="font-weight:700;">${s}</span></td>`;
+    }).join('');
+    return `<tr style="border-left:3px solid ${meta.fg};">
+      <td style="font-weight:600;font-size:12px;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(it.tallyName)}">${escHtml(it.tallyName)}${it.wasBlank ? ' <span style="font-size:9px;opacity:.55;">(blank)</span>' : ''}</td>
+      <td style="font-size:11px;color:var(--on-surface-variant);">${escHtml(it.category)}</td>
+      <td style="font-size:11px;color:var(--on-surface-variant);">${escHtml(it.brand || '—')}</td>
+      <td style="text-align:center;font-weight:700;font-size:12px;color:${it.tallyQty < 0 ? 'var(--error)' : 'inherit'};">${it.tallyQty}</td>
+      ${cells}
+      <td style="text-align:center;font-weight:800;">${total}</td>
+      <td style="text-align:center;"><span style="padding:2px 8px;border-radius:10px;font-size:10px;font-weight:800;background:${meta.bg};color:${meta.fg};">${meta.label}</span></td>
+    </tr>`;
+  }).join('');
+
+  if (rows.length > 500) {
+    document.getElementById('saTableBody').innerHTML +=
+      `<tr><td colspan="${4 + locs.length + 2}" style="text-align:center;padding:12px;font-size:11px;color:var(--on-surface-variant);">Showing 500 of ${rows.length} rows — narrow the search or filters.</td></tr>`;
+  }
+  document.getElementById('saEmpty').style.display = 'none';
+  document.getElementById('saTableWrap').style.display = '';
+  document.getElementById('saFilterBar').style.display = 'flex';
+  saRenderSummary();
+}
+
+function saRenderSummary() {
+  const items = saAudit.items;
+  const counts = { grey: 0, green: 0, yellow: 0, red: 0 };
+  items.forEach(it => counts[saStatusOf(it)]++);
+  const cards = [
+    ['Total SKUs', items.length, 'var(--on-surface)'],
+    ['Matched', counts.green, 'var(--tertiary)'],
+    ['Not Counted', counts.grey, '#94a3b8'],
+    ['Short', counts.yellow, '#ff9800'],
+    ['Excess', counts.red, 'var(--error)']
+  ];
+  const el = document.getElementById('saSummary');
+  el.style.display = 'grid';
+  el.innerHTML = cards.map(([label, val, color]) => `
+    <div style="background:var(--surface-container-low);border-radius:12px;padding:12px 14px;border:1px solid var(--outline-variant);">
+      <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:var(--on-surface-variant);">${label}</div>
+      <div style="font-size:22px;font-weight:800;color:${color};line-height:1.2;">${val}</div>
+    </div>`).join('');
+}
+
+/* ── Analysis ── */
+function saComputeAnalysis() {
+  const items = saAudit.items || [];
+  const missing = [], excess = [];
+  items.forEach(it => {
+    const total = saTotalPhys(it);
+    const tally = Number(it.tallyQty) || 0;
+    const gap = tally - total;           // >0 means short
+    if (gap > 0) missing.push({ ...it, totalPhys: total, gap });
+    else if (gap < 0) excess.push({ ...it, totalPhys: total, gap: -gap });
+  });
+  missing.sort((a, b) => b.gap - a.gap);
+  excess.sort((a, b) => b.gap - a.gap);
+
+  // Possible brand/variant swaps: pair a shortfall with a surplus of equal
+  // magnitude inside the same category + brand bucket.
+  const keyOf = it => `${it.category}||${it.brand || ''}`;
+  const buckets = {};
+  missing.forEach(m => { (buckets[keyOf(m)] = buckets[keyOf(m)] || { short: [], over: [] }).short.push(m); });
+  excess.forEach(x => { (buckets[keyOf(x)] = buckets[keyOf(x)] || { short: [], over: [] }).over.push(x); });
+
+  const swaps = [];
+  Object.values(buckets).forEach(b => {
+    const shorts = b.short.map(s => ({ ...s }));
+    const overs  = b.over.map(o => ({ ...o }));
+    overs.forEach(o => {
+      let idx = shorts.findIndex(s => s.gap === o.gap);
+      if (idx === -1 && shorts.length) idx = 0;   // near-miss pairing
+      if (idx === -1) return;
+      const s = shorts[idx];
+      swaps.push({
+        category: o.category, brand: o.brand || '',
+        shortName: s.tallyName, shortQty: s.gap,
+        excessName: o.tallyName, excessQty: o.gap
+      });
+      shorts.splice(idx, 1);
+    });
+  });
+
+  const tallyIssues = items.filter(it => it.tallyQty < 0 || it.wasBlank)
+    .map(it => ({ ...it, why: it.tallyQty < 0 ? 'Negative stock' : 'Blank quantity (0)' }));
+
+  return { missing, excess, swaps, tallyIssues };
+}
+
+function saAnalyze() {
+  if (!saAudit) return showToast('Load an audit snapshot first.', 'info');
+  const A = saComputeAnalysis();
+  const el = document.getElementById('saAnalysis');
+  el.style.display = '';
+
+  const section = (title, count, color, innerHTML, emptyMsg) => `
+    <div style="background:var(--surface-container-low);border-radius:14px;padding:16px;margin-bottom:14px;border:1px solid var(--outline-variant);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div style="font-size:13px;font-weight:800;color:${color};">${title}</div>
+        <span style="padding:2px 10px;border-radius:10px;font-size:11px;font-weight:800;background:${color}22;color:${color};">${count}</span>
+      </div>
+      ${count ? innerHTML : `<div style="font-size:12px;color:var(--on-surface-variant);">${emptyMsg}</div>`}
+    </div>`;
+
+  const table = (head, rows) => `
+    <div class="table-wrap" style="max-height:320px;overflow:auto;">
+      <table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead>
+      <tbody>${rows.join('')}</tbody></table>
+    </div>`;
+
+  const missingBody = table(['SKU', 'Category', 'Brand', 'Tally', 'Counted', 'Short by'],
+    A.missing.slice(0, 300).map(i => `<tr><td style="font-size:12px;">${escHtml(i.tallyName)}</td><td style="font-size:11px;">${escHtml(i.category)}</td><td style="font-size:11px;">${escHtml(i.brand || '—')}</td><td style="text-align:center;">${i.tallyQty}</td><td style="text-align:center;">${i.totalPhys}</td><td style="text-align:center;font-weight:800;color:#ff9800;">${i.gap}</td></tr>`));
+
+  const excessBody = table(['SKU', 'Category', 'Brand', 'Tally', 'Counted', 'Over by'],
+    A.excess.slice(0, 300).map(i => `<tr><td style="font-size:12px;">${escHtml(i.tallyName)}</td><td style="font-size:11px;">${escHtml(i.category)}</td><td style="font-size:11px;">${escHtml(i.brand || '—')}</td><td style="text-align:center;">${i.tallyQty}</td><td style="text-align:center;">${i.totalPhys}</td><td style="text-align:center;font-weight:800;color:var(--error);">${i.gap}</td></tr>`));
+
+  const swapBody = table(['Category', 'Brand', 'Short (missing)', 'Excess (found)', 'Qty'],
+    A.swaps.map(s => `<tr><td style="font-size:11px;">${escHtml(s.category)}</td><td style="font-size:11px;">${escHtml(s.brand || '—')}</td><td style="font-size:12px;color:#ff9800;">${escHtml(s.shortName)} <span style="opacity:.6;">−${s.shortQty}</span></td><td style="font-size:12px;color:var(--error);">${escHtml(s.excessName)} <span style="opacity:.6;">+${s.excessQty}</span></td><td style="text-align:center;">${Math.min(s.shortQty, s.excessQty)}</td></tr>`));
+
+  const issueBody = table(['SKU', 'Category', 'Tally Qty', 'Issue'],
+    A.tallyIssues.map(i => `<tr><td style="font-size:12px;">${escHtml(i.tallyName)}</td><td style="font-size:11px;">${escHtml(i.category)}</td><td style="text-align:center;font-weight:700;color:${i.tallyQty < 0 ? 'var(--error)' : 'inherit'};">${i.tallyQty}</td><td style="font-size:11px;color:var(--on-surface-variant);">${i.why}</td></tr>`));
+
+  el.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+      <div style="font-size:15px;font-weight:800;color:var(--on-surface);">Analysis · ${escHtml(saAudit.month)}</div>
+      <button onclick="document.getElementById('saAnalysis').style.display='none'" style="padding:6px 12px;font-size:11px;font-weight:700;border:none;border-radius:8px;cursor:pointer;background:var(--surface-container-high);color:var(--on-surface-variant);">Hide</button>
+    </div>
+    ${section('1 · Missing Stock', A.missing.length, '#ff9800', missingBody, 'Nothing short — every SKU is fully counted.')}
+    ${section('2 · Excess Stock', A.excess.length, 'var(--error)', excessBody, 'No excess found.')}
+    ${section('3 · Possible Variant / Brand Swaps', A.swaps.length, 'var(--primary)', swapBody, 'No offsetting pairs in the same category + brand.')}
+    ${section('4 · Pre-Audit Tally Issues', A.tallyIssues.length, '#94a3b8', issueBody, 'No negative or blank quantities in the Tally export.')}
+  `;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/* ── Export ── */
+function saExportXlsx() {
+  if (!saAudit) return showToast('Load an audit snapshot first.', 'info');
+  const A = saComputeAnalysis();
+  const locs = saAudit.locations || [];
+
+  const variance = saAudit.items.map(it => {
+    const row = {
+      Category: it.category, Brand: it.brand || '', SKU: it.tallyName,
+      'Tally Qty': it.tallyQty
+    };
+    locs.forEach(l => {
+      const c = it.counts?.[l] || {};
+      row[l + ' Display'] = Number(c.display) || 0;
+      row[l + ' Stock']   = Number(c.stock) || 0;
+    });
+    const total = saTotalPhys(it);
+    row['Total Physical'] = total;
+    row['Variance'] = total - it.tallyQty;
+    row['Status'] = SA_STATUS_META[saStatusOf(it)].label;
+    return row;
+  });
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(variance), 'Variance');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(A.missing.map(i => ({
+    Category: i.category, Brand: i.brand || '', SKU: i.tallyName,
+    'Tally Qty': i.tallyQty, Counted: i.totalPhys, 'Short By': i.gap
+  }))), 'Missing');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(A.excess.map(i => ({
+    Category: i.category, Brand: i.brand || '', SKU: i.tallyName,
+    'Tally Qty': i.tallyQty, Counted: i.totalPhys, 'Over By': i.gap
+  }))), 'Excess');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(A.swaps.map(s => ({
+    Category: s.category, Brand: s.brand, 'Short SKU': s.shortName, 'Short Qty': s.shortQty,
+    'Excess SKU': s.excessName, 'Excess Qty': s.excessQty
+  }))), 'Variant Swaps');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(A.tallyIssues.map(i => ({
+    Category: i.category, SKU: i.tallyName, 'Tally Qty': i.tallyQty, Issue: i.why
+  }))), 'Tally Issues');
+
+  XLSX.writeFile(wb, `Stock_Audit_Variance_${saAudit.month}.xlsx`);
+  showToast('Variance workbook exported.', 'success');
+}
+
+/* ── Privilege toggle (Staff Management) ── */
+async function saTogglePrivilege(staffId, currentlyOn) {
+  if (currentlyOn) {
+    if (!confirm('Revoke Stock Audit access for this staff member?')) return;
+    try {
+      const r = await authFetch(`${BASE_URL}/staff/${staffId}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ canAuditStock: false, defaultAuditLocation: '' })
+      });
+      if (!r.ok) throw new Error('failed');
+      showToast('Audit access revoked.', 'success');
+      loadStaff();
+    } catch (e) { showToast('Could not update.', 'error'); }
+    return;
+  }
+  if (!saLocations.length) await saLoadLocations();
+  const opts = (saLocations || []).join(' / ');
+  const loc = (prompt(`Grant Stock Audit access.\nDefault location (${opts || 'no locations configured'}) — leave blank to ask at login:`, '') || '').trim();
+  const valid = loc === '' || (saLocations || []).includes(loc);
+  if (!valid) return showToast(`Use one of: ${opts}`, 'info');
+  try {
+    const r = await authFetch(`${BASE_URL}/staff/${staffId}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ canAuditStock: true, defaultAuditLocation: loc })
+    });
+    if (!r.ok) throw new Error('failed');
+    showToast('Audit access granted.', 'success');
+    loadStaff();
+  } catch (e) { showToast('Could not update.', 'error'); }
 }
 
 /* Jump to a section inside Price Guide (Categories / Models) from the sidebar */
@@ -3519,7 +4263,7 @@ async function loadStaff(){
     const leads   = await leadsRes.json();
     const tickets = (await ticketsRes.json()).data || [];
 
-    if(!staff.length){tb.innerHTML='<tr><td colspan="11" style="text-align:center;padding:32px;color:var(--on-surface-variant);">No staff members yet</td></tr>';staffList=[];return;}
+    if(!staff.length){tb.innerHTML='<tr><td colspan="12" style="text-align:center;padding:32px;color:var(--on-surface-variant);">No staff members yet</td></tr>';staffList=[];return;}
     staffList = staff;
 
     // Build lookup maps: staff_id → counts
@@ -3542,7 +4286,7 @@ async function loadStaff(){
     });
 
     const filteredStaff = staffRoleFilter === 'all' ? staff : staff.filter(s => s.role === staffRoleFilter);
-    if(!filteredStaff.length){tb.innerHTML=`<tr><td colspan="11" style="text-align:center;padding:32px;color:var(--on-surface-variant);">No ${staffRoleFilter==='all'?'staff members':staffRoleFilter+' accounts'} yet</td></tr>`;staffList=staff;return;}
+    if(!filteredStaff.length){tb.innerHTML=`<tr><td colspan="12" style="text-align:center;padding:32px;color:var(--on-surface-variant);">No ${staffRoleFilter==='all'?'staff members':staffRoleFilter+' accounts'} yet</td></tr>`;staffList=staff;return;}
     tb.innerHTML=filteredStaff.map(s=>{
       const dt=s.created_at?.seconds?new Date(s.created_at.seconds*1000).toLocaleDateString('en-IN'):'--';
       const ab=s.active===false
@@ -3580,6 +4324,10 @@ async function loadStaff(){
         <td style="text-align:center;">${statCell(cLeads, 'var(--primary)')}</td>
         <td style="text-align:center;">${statCell(cRaised, 'var(--amber)')}</td>
         <td style="text-align:center;">${s.role==='service' ? statCell(cLogged, 'var(--tertiary)') : '<span style="color:var(--on-surface-variant);font-size:11px;">N/A</span>'}</td>
+        <td style="text-align:center;white-space:nowrap;">
+          <button onclick="saTogglePrivilege('${escHtml(s.id)}',${s.canAuditStock===true})" title="Grant or revoke Stock Audit access" style="padding:4px 9px;font-size:10px;font-weight:700;border:1px solid ${s.canAuditStock?'rgba(78,222,163,0.4)':'var(--outline-variant)'};border-radius:8px;cursor:pointer;background:${s.canAuditStock?'rgba(78,222,163,0.15)':'transparent'};color:${s.canAuditStock?'var(--tertiary)':'var(--outline)'};">${s.canAuditStock?'Auditor':'Off'}</button>
+          ${s.canAuditStock && s.defaultAuditLocation ? `<div style="font-size:9px;font-weight:700;color:var(--on-surface-variant);margin-top:3px;">${escHtml(s.defaultAuditLocation)}</div>` : ''}
+        </td>
         <td style="white-space:nowrap;">
           <button onclick="openEditStaff('${escHtml(s.id)}')" style="padding:4px 10px;font-size:11px;font-weight:700;border:none;border-radius:7px;cursor:pointer;margin-right:4px;background:rgba(78,222,163,0.12);color:var(--tertiary);">Edit</button>
           <button onclick="toggleStaffActive('${escHtml(s.id)}',${s.active!==false})" style="padding:4px 10px;font-size:11px;font-weight:700;border:none;border-radius:7px;cursor:pointer;margin-right:4px;background:${s.active===false?'rgba(78,222,163,0.12)':'rgba(255,180,171,0.1)'};color:${s.active===false?'var(--tertiary)':'var(--error)'};">${s.active===false?'Activate':'Deactivate'}</button>
@@ -3588,7 +4336,7 @@ async function loadStaff(){
           <button onclick="staffDeleteBtn(this)" data-sid="${escHtml(s.id)}" style="padding:4px 10px;font-size:11px;font-weight:700;border:none;border-radius:7px;cursor:pointer;background:rgba(147,0,10,0.5);color:var(--error);">Delete</button>
         </td></tr>`;
     }).join('');
-  }catch(e){tb.innerHTML=`<tr><td colspan="11" style="text-align:center;padding:24px;color:var(--error);">Failed to load</td></tr>`;}
+  }catch(e){tb.innerHTML=`<tr><td colspan="12" style="text-align:center;padding:24px;color:var(--error);">Failed to load</td></tr>`;}
 }
 async function toggleStaffActive(id,active){
   try{await authFetch(`${BASE_URL}/staff/${id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({active:!active})});loadStaff();}

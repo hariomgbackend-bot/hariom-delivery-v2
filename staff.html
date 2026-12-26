@@ -1270,6 +1270,11 @@
           <div class="home-card-label">Non-DO Photo</div>
           <div class="home-card-count muted">sold, no DO</div>
         </div>
+        <div class="home-card" id="ksaHomeCard" style="display:none;" onclick="switchTab('stockAudit')">
+          <div class="home-card-icon" style="background:rgba(252,211,77,0.12);">📊</div>
+          <div class="home-card-label">Stock Audit</div>
+          <div class="home-card-count muted" id="ksaHomeSub">monthly count</div>
+        </div>
         <div class="home-card" onclick="switchTab('tagRequest')">
           <div class="home-card-icon" style="background:rgba(236,72,153,0.12);">🏷</div>
           <div class="home-card-label">Tag Request</div>
@@ -2091,6 +2096,44 @@
       <div id="qtHistory"></div>
     </div>
 
+    <!-- TAB: STOCK AUDIT (privilege-gated) -->
+    <div id="tabStockAudit" style="display:none;">
+      <button class="back-home-btn" onclick="switchTab('home')">
+        <span class="material-symbols-outlined">arrow_back</span> Home
+      </button>
+      <div class="page-title">📊 Stock Audit</div>
+
+      <div class="trq-card" style="position:sticky;top:0;z-index:20;background:var(--surface-container);box-shadow:0 6px 18px rgba(0,0,0,0.18);">
+        <div class="trq-grid">
+          <div class="trq-field full" style="margin-bottom:6px;">
+            <label>Snapshot</label>
+            <select id="ksaAuditSel" onchange="ksaLoadAudit(this.value)"><option value="">Loading…</option></select>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
+          <span style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:var(--on-surface-variant);">Counting at</span>
+          <select id="ksaLoc" onchange="ksaSwitchLocation(this.value)" style="flex:1;min-width:120px;padding:8px 10px;border-radius:9px;border:1px solid var(--outline-variant);background:var(--surface-container-high);color:var(--on-surface);font-family:'Inter',sans-serif;font-size:13px;font-weight:700;"></select>
+          <label style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:var(--on-surface-variant);cursor:pointer;">
+            <input type="checkbox" id="ksaBlind" checked onchange="ksaRender()" style="width:16px;height:16px;accent-color:var(--primary);">
+            Blind mode
+          </label>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input id="ksaSerial" placeholder="Serial / note (optional)" style="flex:1;padding:8px 11px;border-radius:9px;border:1px solid var(--outline-variant);background:var(--surface-container-high);color:var(--on-surface);font-family:'Inter',sans-serif;font-size:12px;">
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;margin:12px 0 8px;flex-wrap:wrap;">
+        <input id="ksaSearch" placeholder="Search SKU (spaces ignored)" oninput="ksaRender()" style="flex:1;min-width:180px;padding:10px 13px;border-radius:10px;border:1px solid var(--outline-variant);background:var(--surface-container-high);color:var(--on-surface);font-family:'Inter',sans-serif;font-size:13px;">
+        <select id="ksaCat" onchange="ksaRender()" style="padding:10px 12px;border-radius:10px;border:1px solid var(--outline-variant);background:var(--surface-container-high);color:var(--on-surface);font-family:'Inter',sans-serif;font-size:12px;"><option value="">All categories</option></select>
+        <select id="ksaBrand" onchange="ksaRender()" style="padding:10px 12px;border-radius:10px;border:1px solid var(--outline-variant);background:var(--surface-container-high);color:var(--on-surface);font-family:'Inter',sans-serif;font-size:12px;"><option value="">All brands</option></select>
+      </div>
+
+      <div id="ksaProgress" style="font-size:11px;font-weight:700;color:var(--on-surface-variant);margin-bottom:10px;"></div>
+      <div id="ksaList"></div>
+      <div id="ksaMsg" style="font-size:12px;font-weight:600;text-align:center;min-height:16px;margin-top:10px;"></div>
+    </div>
+
     <!-- TAB: APPLIANCE SIZING -->
     <div id="tabSizing" style="display:none;">
       <button class="back-home-btn" onclick="switchTab('home')">
@@ -2784,6 +2827,7 @@ function showMainPanel() {
   document.getElementById("mainPanel").style.display     = "";
   document.getElementById("headerSub").textContent       = staffName;
   showStaffStoreBadge();
+  ksaLoadAccess();   // privilege-gated Stock Audit card
   writeHomeGreeting();
   bcInit(true);
   loadLeads();
@@ -2836,6 +2880,9 @@ function doLogout() {
   allDeliveries = []; allLeads = []; staffPerms = {};
   priceGuideData = []; calendarEvents = [];
   _brandTickets = []; bcLoaded = false;
+  ksaCanAudit = false; ksaAudit = null;
+  const ksaCard = document.getElementById("ksaHomeCard");
+  if (ksaCard) ksaCard.style.display = "none";
   localStorage.removeItem("staffToken");
   localStorage.removeItem("staffId");
   localStorage.removeItem("staffName");
@@ -2848,10 +2895,268 @@ function doLogout() {
   loadStaffList();
 }
 
+/* ══════════════════════════════════════════════════
+   STOCK AUDIT (auditor) — privilege-gated, blind by default
+══════════════════════════════════════════════════ */
+let ksaCanAudit  = false;
+let ksaDefaultLoc = "";
+let ksaAudit     = null;    // snapshot: { auditId, month, locations, items[] }
+let ksaLoc       = "";
+let ksaPending   = {};      // "itemId|field" → in-flight guard
+let ksaTaps      = 0;
+
+function ksaNorm(s) { return String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
+
+function ksaMsg(txt, color) {
+  const el = document.getElementById("ksaMsg");
+  if (!el) return;
+  el.textContent = txt || "";
+  el.style.color = color || "var(--on-surface-variant)";
+}
+
+/* Re-read the privilege from the server so a revocation takes effect
+   without forcing the auditor to log out. */
+async function ksaLoadAccess() {
+  try {
+    const r = await authFetch(`${BASE_URL}/stock-audit/me`);
+    const d = r.ok ? await r.json() : { canAuditStock: false };
+    ksaCanAudit   = d.canAuditStock === true;
+    ksaDefaultLoc = d.defaultAuditLocation || "";
+  } catch (e) {
+    ksaCanAudit = false;
+  }
+  const card = document.getElementById("ksaHomeCard");
+  if (card) card.style.display = ksaCanAudit ? "" : "none";
+  return ksaCanAudit;
+}
+
+async function ksaInit() {
+  const allowed = await ksaLoadAccess();
+  if (!allowed) { switchTab("home"); return; }
+  try {
+    const r = await authFetch(`${BASE_URL}/stock-audit`);
+    const list = r.ok ? await r.json() : [];
+    const sel = document.getElementById("ksaAuditSel");
+    if (!sel) return;
+    if (!list.length) {
+      sel.innerHTML = '<option value="">No audit published yet</option>';
+      document.getElementById("ksaList").innerHTML = "";
+      ksaMsg("No stock audit has been uploaded by the office yet.");
+      return;
+    }
+    sel.innerHTML = list.map(a => `<option value="${esc(a.id)}">${esc(a.month)} · ${a.itemCount} SKUs</option>`).join("");
+    const keep = (ksaAudit && list.some(a => a.id === ksaAudit.auditId)) ? ksaAudit.auditId : list[0].id;
+    sel.value = keep;
+    // Always re-read on tab open: picks up newly added/removed locations and
+    // counts made by other auditors at different locations.
+    await ksaLoadAudit(keep);
+  } catch (e) {
+    ksaMsg("Could not load audits — " + e.message, "var(--error)");
+  }
+}
+
+async function ksaLoadAudit(auditId) {
+  if (!auditId) return;
+  ksaMsg("Loading…");
+  try {
+    const r = await authFetch(`${BASE_URL}/stock-audit/${encodeURIComponent(auditId)}`);
+    const d = await r.json();
+    if (!r.ok) { ksaMsg(d.error || "Load failed", "var(--error)"); return; }
+    ksaAudit = d;
+    ksaTaps = 0;
+
+    const locs = ksaAudit.locations || [];
+    const saved = localStorage.getItem("ksaLocation") || "";
+    ksaLoc = locs.includes(ksaDefaultLoc) ? ksaDefaultLoc
+           : locs.includes(saved) ? saved
+           : locs[0] || "";
+    localStorage.setItem("ksaLocation", ksaLoc);
+
+    const locSel = document.getElementById("ksaLoc");
+    if (locSel) locSel.innerHTML = locs.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join("");
+    if (locSel) locSel.value = ksaLoc;
+
+    const sub = document.getElementById("ksaHomeSub");
+    if (sub) sub.textContent = ksaAudit.month + " · " + ksaLoc;
+
+    ksaBuildFilters();
+    ksaRender();
+    ksaMsg("");
+  } catch (e) {
+    ksaMsg("Load error — " + e.message, "var(--error)");
+  }
+}
+
+function ksaBuildFilters() {
+  const cats = [...new Set((ksaAudit.items || []).map(i => i.category).filter(Boolean))].sort();
+  const brands = [...new Set((ksaAudit.items || []).map(i => i.brand).filter(Boolean))].sort();
+  const catSel = document.getElementById("ksaCat");
+  const brandSel = document.getElementById("ksaBrand");
+  if (catSel) catSel.innerHTML = '<option value="">All categories</option>' + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+  if (brandSel) brandSel.innerHTML = '<option value="">All brands</option>' + brands.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join("");
+}
+
+function ksaSwitchLocation(loc) {
+  ksaLoc = loc;
+  localStorage.setItem("ksaLocation", loc);
+  const sub = document.getElementById("ksaHomeSub");
+  if (sub && ksaAudit) sub.textContent = ksaAudit.month + " · " + loc;
+  ksaRender();
+}
+
+function ksaLocCount(it, loc) {
+  const c = it.counts?.[loc] || {};
+  return (Number(c.display) || 0) + (Number(c.stock) || 0);
+}
+
+/* Physical total across ALL locations — same rule the admin traffic light
+   uses, so staff and office always agree on what "matched" means. */
+function ksaTotalPhys(it) {
+  return (ksaAudit?.locations || []).reduce((n, l) => n + ksaLocCount(it, l), 0);
+}
+
+/* Matched = counted something and it equals the Tally figure exactly.
+   Zero counted stays "not counted" even when Tally is zero. */
+function ksaIsMatched(it) {
+  const total = ksaTotalPhys(it);
+  return total > 0 && total === (Number(it.tallyQty) || 0);
+}
+
+function ksaRender() {
+  if (!ksaAudit) return;
+  const locs = ksaAudit.locations || [];
+  const blind = document.getElementById("ksaBlind")?.checked !== false;
+  const q = ksaNorm(document.getElementById("ksaSearch")?.value || "");
+  const cat = document.getElementById("ksaCat")?.value || "";
+  const brand = document.getElementById("ksaBrand")?.value || "";
+
+  const matched = (ksaAudit.items || []).filter(it =>
+    (!q || (it.normalizedSearch || ksaNorm(it.tallyName)).includes(q)) &&
+    (!cat || it.category === cat) &&
+    (!brand || it.brand === brand)
+  );
+  // Matched SKUs sink to the bottom so the counter keeps working down a short
+  // list of outstanding items. Sort is stable, so unmatched keep their order.
+  const ordered = matched.slice().sort((a, b) => (ksaIsMatched(a) ? 1 : 0) - (ksaIsMatched(b) ? 1 : 0));
+  const shown = ordered.slice(0, 250);
+  const listEl = document.getElementById("ksaList");
+  if (!listEl) return;
+
+  if (!matched.length) {
+    listEl.innerHTML = '<div style="text-align:center;padding:30px;color:var(--on-surface-variant);font-size:13px;">No SKU matches.</div>';
+  } else {
+    listEl.innerHTML = shown.map(it => {
+      const c = it.counts?.[ksaLoc] || {};
+      const d = Number(c.display) || 0, s = Number(c.stock) || 0;
+      const others = locs.filter(l => l !== ksaLoc)
+        .map(l => `${esc(l)} ${ksaLocCount(it, l)}`).join(" · ");
+      const tallyLine = blind
+        ? '<span style="color:var(--on-surface-variant);opacity:.7;">Tally hidden</span>'
+        : `<span style="color:var(--on-surface-variant);">Tally ${it.tallyQty}</span>`;
+      const isMatch = ksaIsMatched(it);
+      const cardStyle = isMatch
+        ? "padding:11px 12px;margin-bottom:8px;border-left:3px solid var(--tertiary);background:rgba(78,222,163,0.10);"
+        : "padding:11px 12px;margin-bottom:8px;";
+      const matchPill = isMatch
+        ? '<span style="display:inline-block;margin-left:6px;padding:1px 8px;border-radius:9px;font-size:9px;font-weight:800;background:rgba(78,222,163,0.22);color:var(--tertiary);vertical-align:middle;">✓ Matched</span>'
+        : "";
+      return `<div class="trq-card" style="${cardStyle}">
+        <div style="font-size:13px;font-weight:700;color:var(--on-surface);line-height:1.35;">${esc(it.tallyName)}${matchPill}</div>
+        <div style="font-size:10px;font-weight:600;color:var(--on-surface-variant);margin:2px 0 8px;">${esc(it.category)}${it.brand ? " · " + esc(it.brand) : ""} · ${tallyLine}</div>
+        <div style="display:flex;gap:8px;align-items:stretch;">
+          ${ksaCounter(it.itemId, "display", "Display", d)}
+          ${ksaCounter(it.itemId, "stock", "Stock", s)}
+        </div>
+        <div style="font-size:10px;font-weight:700;color:var(--on-surface-variant);margin-top:7px;">
+          Here: <span style="color:var(--primary);">${d + s}</span>${isMatch ? ' · <span style="color:var(--tertiary);">Total ' + ksaTotalPhys(it) + ' ✓</span>' : ""}${others ? " · " + others : ""}
+        </div>
+      </div>`;
+    }).join("");
+    if (matched.length > shown.length) {
+      listEl.innerHTML += `<div style="text-align:center;padding:12px;font-size:11px;color:var(--on-surface-variant);">Showing ${shown.length} of ${matched.length} — narrow the search to see more.</div>`;
+    }
+  }
+  ksaRenderProgress();
+}
+
+function ksaCounter(itemId, field, label, val) {
+  return `<div style="flex:1;min-width:0;background:var(--surface-container-high);border-radius:10px;padding:6px 6px 4px;">
+    <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:var(--on-surface-variant);text-align:center;">${label}</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:2px;">
+      <button onclick="ksaStep('${itemId}','${field}',-1)" style="width:34px;height:34px;border:none;border-radius:9px;background:rgba(255,180,171,0.16);color:var(--error);font-size:19px;font-weight:800;line-height:1;cursor:pointer;">−</button>
+      <span id="ksa-c-${itemId}-${field}" style="font-size:16px;font-weight:800;color:var(--on-surface);min-width:24px;text-align:center;">${val}</span>
+      <button onclick="ksaStep('${itemId}','${field}',1)" style="width:34px;height:34px;border:none;border-radius:9px;background:rgba(78,222,163,0.16);color:var(--tertiary);font-size:19px;font-weight:800;line-height:1;cursor:pointer;">+</button>
+    </div>
+  </div>`;
+}
+
+function ksaRenderProgress() {
+  const el = document.getElementById("ksaProgress");
+  if (!el || !ksaAudit) return;
+  const items = ksaAudit.items || [];
+  const counted = items.filter(it => ksaLocCount(it, ksaLoc) > 0).length;
+  const pieces = items.reduce((n, it) => n + (Number(it.counts?.[ksaLoc]?.display) || 0) + (Number(it.counts?.[ksaLoc]?.stock) || 0), 0);
+  const matchedCount = items.filter(ksaIsMatched).length;
+  el.innerHTML = `${esc(ksaLoc)} · <strong style="color:var(--primary);">${counted}</strong>/${items.length} SKUs counted` +
+    ` · <strong style="color:var(--tertiary);">${matchedCount}</strong> matched` +
+    ` · <strong>${pieces}</strong> pieces this session${ksaTaps ? ` · ${ksaTaps} taps` : ""}`;
+}
+
+/* One tap → optimistic paint → atomic server increment + immutable log. */
+async function ksaStep(itemId, field, delta) {
+  if (!ksaAudit || !ksaLoc) return;
+  const it = ksaAudit.items.find(i => i.itemId === itemId);
+  if (!it) return;
+  const cur = Number(it.counts?.[ksaLoc]?.[field]) || 0;
+  if (cur + delta < 0) return;
+  const key = itemId + "|" + field;
+  if (ksaPending[key]) return;
+  ksaPending[key] = true;
+
+  if (!it.counts[ksaLoc]) it.counts[ksaLoc] = { display: 0, stock: 0 };
+  const wasMatched = ksaIsMatched(it);
+  it.counts[ksaLoc][field] = cur + delta;
+  const span = document.getElementById(`ksa-c-${itemId}-${field}`);
+  if (span) span.textContent = cur + delta;
+  ksaRenderProgress();
+
+  try {
+    const r = await authFetch(`${BASE_URL}/stock-audit/${encodeURIComponent(ksaAudit.auditId)}/count`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        itemId, location: ksaLoc, field, delta,
+        serial: document.getElementById("ksaSerial")?.value || ""
+      })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "save failed");
+    if (typeof d.value === "number") {
+      it.counts[ksaLoc][field] = d.value;
+      const sp = document.getElementById(`ksa-c-${itemId}-${field}`);
+      if (sp) sp.textContent = d.value;
+    }
+    ksaTaps++;
+    ksaMsg("");
+    // Re-render only when the SKU crossed the matched line, so the green card
+    // can drop to the bottom without the list jumping on every single tap.
+    if (ksaIsMatched(it) !== wasMatched) ksaRender();
+    else ksaRenderProgress();
+  } catch (err) {
+    it.counts[ksaLoc][field] = cur;               // roll back the optimistic value
+    const sp = document.getElementById(`ksa-c-${itemId}-${field}`);
+    if (sp) sp.textContent = cur;
+    ksaRenderProgress();
+    ksaMsg("Not saved — " + err.message, "var(--error)");
+  } finally {
+    delete ksaPending[key];
+  }
+}
+
 /* ── TAB SWITCH ── */
 function switchTab(tab) {
   currentTab = tab;
-  const idMap = { home:"tabHome", raiseTicket:"tabRaiseTicket", deliveries:"tabDeliveries", leads:"tabLeads", prices:"tabPriceGuide", calendar:"tabCalendar", attendance:"tabAttendance", slabs:"tabSlabs", training:"tabTraining", takeReview:"tabTakeReview", capture:"tabCapture", nonDo:"tabNonDo", tagRequest:"tabTagRequest", quotation:"tabQuotation", sizing:"tabSizing" };
+  const idMap = { home:"tabHome", raiseTicket:"tabRaiseTicket", deliveries:"tabDeliveries", leads:"tabLeads", prices:"tabPriceGuide", calendar:"tabCalendar", attendance:"tabAttendance", slabs:"tabSlabs", training:"tabTraining", takeReview:"tabTakeReview", capture:"tabCapture", nonDo:"tabNonDo", tagRequest:"tabTagRequest", quotation:"tabQuotation", sizing:"tabSizing", stockAudit:"tabStockAudit" };
   Object.keys(idMap).forEach(k => {
     const el = document.getElementById(idMap[k]);
     if (el) el.style.display = k === tab ? "" : "none";
@@ -2869,6 +3174,7 @@ function switchTab(tab) {
   if (tab === "tagRequest") trqInit();
   if (tab === "quotation") qtInit();
   if (tab === "sizing") sizingInit();
+  if (tab === "stockAudit") ksaInit();
 }
 
 /* ── SERVICE TICKET SUB-TABS ── */
@@ -6316,6 +6622,8 @@ function trqGuessModel(name) {
 
 function trqFillModel(idx, name) {
   const fill = () => {
+    const cat = document.getElementById("trqcategory_" + idx)?.value;
+    if (cat === "ATTA") return;
     const el = document.getElementById("trqmodel_" + idx);
     if (el && !el.value) {
       const guess = trqGuessModel(name);
@@ -6485,7 +6793,17 @@ function trqOnFeaturePick(n, idx) {
   const txt = document.getElementById(`trqfeat_${n}_${idx}`);
   const hid = document.getElementById(`trqfeatid_${n}_${idx}`);
   const hit = sel && trqOptions ? (trqOptions.features || []).find(f => f.id === sel.value) : null;
-  if (txt) txt.value = hit ? String(hit.label || "").replace(/\s*\n\s*/g, " ") : "";
+  const ATTA_FEATURE_DEFAULTS = {
+    atta_power: "Power : 1 HP",
+    atta_type:  "Type : Normal",
+    atta_rpm:   "RPM : 1500",
+    atta_clean: "Clean Type : Auto Clean"
+  };
+  if (txt) {
+    txt.value = hit
+      ? (ATTA_FEATURE_DEFAULTS[hit.id] || String(hit.label || "").replace(/\s*\n\s*/g, " "))
+      : "";
+  }
   if (hid) hid.value = hit ? hit.id : "";
   trqRenderPreview(idx);
 }
@@ -6512,6 +6830,15 @@ function trqOnCategoryChange(idx) {
   // the request doesn't force a standard card on them by accident.
   const layout = document.getElementById("trqlayout_" + idx);
   if (layout) layout.value = (cat === "REF" || cat === "ATTA") ? "tall" : "std";
+  if (cat === "ATTA") {
+    const modelEl = document.getElementById("trqmodel_" + idx);
+    if (modelEl) { modelEl.value = ""; modelEl.disabled = true; modelEl.placeholder = "Not applicable"; }
+    const titleEl = document.getElementById("trqtitle_" + idx);
+    if (titleEl) titleEl.value = "Modular Design";
+  } else {
+    const modelEl = document.getElementById("trqmodel_" + idx);
+    if (modelEl) { modelEl.disabled = false; modelEl.placeholder = "e.g. UA55CU7700"; }
+  }
 
   wrap.innerHTML = trqFeatureControls(idx, cat);
   prev.forEach((p, i) => {
@@ -6653,18 +6980,19 @@ function trqCollect() {
         id:    g("trqfeatid_" + n + "_" + i)?.value.trim() || ""
       }))
       .filter(p => p.label);
+    const cat = g("trqcategory_" + i)?.value || "TV";
     tags.push({
-      category:      g("trqcategory_" + i)?.value || "TV",
+      category:      cat,
       layout:        g("trqlayout_" + i)?.value === "tall" ? "tall" : "std",
       brand:         g("trqbrand_" + i)?.value.trim()    || "",
       series:        g("trqseries_" + i)?.value.trim()   || "",
       badge:         g("trqbadge_" + i)?.value.trim()    || "",
       mainSpec:      g("trqmain_" + i)?.value.trim()     || "",
       subSpec:       g("trqsub_" + i)?.value.trim()      || "",
-      title:         g("trqtitle_" + i)?.value.trim()    || "",
+      title:         g("trqtitle_" + i)?.value.trim()    || (cat === "ATTA" ? "Modular Design" : ""),
       specialPrice:  g("trqprice_" + i)?.value.trim()    || "",
       mrp:           g("trqmrp_" + i)?.value.trim()      || "",
-      modelNo:       g("trqmodel_" + i)?.value.trim()    || "",
+      modelNo:       cat === "ATTA" ? "" : (g("trqmodel_" + i)?.value.trim() || ""),
       beeStars:      g("trqstars_" + i)?.value || "none",
       warranty:      g("trqwarranty_" + i)?.value.trim() || "",
       emi:           g("trqemi_" + i)?.value.trim()      || "",

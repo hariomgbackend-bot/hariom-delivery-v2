@@ -12,7 +12,7 @@ import multer from "multer";
 import { ref, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
 import {  collection, addDoc, getDocs, Timestamp,
   doc, getDoc, updateDoc, deleteDoc,
-  query, where, orderBy, setDoc, getCountFromServer, limit, runTransaction, increment
+  query, where, orderBy, setDoc, getCountFromServer, limit, runTransaction, increment, writeBatch, deleteField
 } from "firebase/firestore";
 import { createHash } from "crypto";
 import jwt from "jsonwebtoken";
@@ -6282,7 +6282,9 @@ app.post("/staff/login", pinLimiter, async (req, res) => {
       storeId: staffData.storeId || "", storeName: staffStoreName || "",
       brand: staffData.brand || "",
       weekly_off: staffData.weekly_off || "",
-      color: staffData.color || ""
+      color: staffData.color || "",
+      canAuditStock: staffData.canAuditStock === true,
+      defaultAuditLocation: staffData.defaultAuditLocation || ""
     });
   } catch (err) {
     console.error("/staff/login error:", err.message);
@@ -6418,6 +6420,7 @@ app.put("/staff/:id", authenticate, authorize(["admin"]), async (req, res) => {
     delete updates.passwordHash_raw;
 
     await updateDoc(refDoc, updates);
+    invalidateRefCache("staff"); // admin table must reflect privilege toggles immediately
     res.json({ success: true });
   } catch (err) {
     console.error("/staff/:id PUT error:", err.message);
@@ -6432,6 +6435,404 @@ app.delete("/staff/:id", authenticate, authorize(["admin"]), async (req, res) =>
     await deleteDoc(doc(db, "staff_users", req.params.id));
     logActivity({ action: "delete_staff", entityType: "staff", entityId: req.params.id, label: name, details: "Staff user deleted by admin", req });
     res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/* ════════════════════════════════════════════════
+   STOCK AUDIT — monthly multi-location stock count
+   GET    /stock-audit                    — list snapshots (admin)
+   POST   /stock-audit                    — upload parsed Tally sheets (admin)
+   GET    /stock-audit/:auditId           — snapshot + items (admin / auditor)
+   POST   /stock-audit/:auditId/count     — atomic +/- count + log (admin / auditor)
+   GET    /stock-audit/:auditId/logs      — immutable count trail (admin)
+   GET    /stock-audit/me                 — caller's audit privileges
+   Privileges are enforced here rather than in firestore.rules: staff log
+   in with a custom PIN JWT and have no Firebase Auth identity for the
+   rules engine to evaluate, so the gate is a live staff_users read.
+════════════════════════════════════════════════ */
+
+const DEFAULT_AUDIT_LOCATIONS = [
+  "Alandi Store",
+  "Dhanore Store",
+  "Alandi Basement",
+  "Mauli Godown"
+];
+const AUDIT_FIELDS = ["display", "stock"];
+const AUDIT_LOCATIONS_DOC = doc(db, "stock_settings", "audit_locations");
+
+/* The editable location list lives in one doc so it drives every new upload.
+   Individual audit snapshots keep their own copy (scanned by the counting UI). */
+async function loadGlobalLocations() {
+  try {
+    const snap = await getDoc(AUDIT_LOCATIONS_DOC);
+    const list = snap.exists() ? snap.data().locations : null;
+    if (Array.isArray(list) && list.length) return list;
+  } catch (e) { /* fall through to defaults */ }
+  return [...DEFAULT_AUDIT_LOCATIONS];
+}
+
+async function saveGlobalLocations(list) {
+  await setDoc(AUDIT_LOCATIONS_DOC, { locations: list, updatedAt: new Date().toISOString() }, { merge: true });
+}
+
+/* Location names double as Firestore map keys in counts.{location}, so keep
+   them free of field-path reserved characters (. ~ * / [ ]). */
+function auditLocationName(raw) {
+  const name = String(raw || "").replace(/\s+/g, " ").trim();
+  if (name.length < 2 || name.length > 40) return null;
+  if (!/^[A-Za-z0-9][A-Za-z0-9 &()\-_]*$/.test(name)) return null;
+  return name;
+}
+
+function auditCallerId(user) {
+  return user?.staff_id || user?.staffId || "";
+}
+
+/* Live privilege check: admins always pass, staff need canAuditStock === true. */
+async function resolveAuditor(user) {
+  if (!user) return { allowed: false, isAdmin: false, id: "", name: "", defaultLocation: "" };
+  if (user.role === "admin" || user.isSuperAdmin) {
+    return { allowed: true, isAdmin: true, id: auditCallerId(user), name: user.name || "Admin", defaultLocation: "" };
+  }
+  const id = auditCallerId(user);
+  if (!id) return { allowed: false, isAdmin: false, id: "", name: "", defaultLocation: "" };
+  const snap = await getDoc(doc(db, "staff_users", id));
+  if (!snap.exists()) return { allowed: false, isAdmin: false, id: "", name: "", defaultLocation: "" };
+  const d = snap.data();
+  if (d.active === false || d.canAuditStock !== true) {
+    return { allowed: false, isAdmin: false, id, name: d.name || "", defaultLocation: "" };
+  }
+  return { allowed: true, isAdmin: false, id, name: d.name || user.name || "", defaultLocation: d.defaultAuditLocation || "" };
+}
+
+/* Caller's audit privileges — used by staff.html to gate the tab. */
+app.get("/stock-audit/me", authenticate, async (req, res) => {
+  try {
+    const auditor = await resolveAuditor(req.user);
+    res.json({
+      canAuditStock: auditor.allowed,
+      isAdmin: auditor.isAdmin,
+      name: auditor.name,
+      defaultAuditLocation: auditor.defaultLocation
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/* ── Stock locations (add / remove) ── */
+app.get("/stock-audit/locations", authenticate, async (req, res) => {
+  try {
+    const auditor = await resolveAuditor(req.user);
+    if (!auditor.allowed) return res.status(403).json({ error: "Stock audit access not granted" });
+    res.json({ locations: await loadGlobalLocations() });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/* Add a location. Updates the shared list and, when an audit is open, seeds
+   a zeroed counts.{location} map on every item of that snapshot. */
+app.post("/stock-audit/locations", authenticate, authorize(["admin"]), async (req, res) => {
+  try {
+    const name = auditLocationName(req.body?.name);
+    if (!name) return res.status(400).json({ error: "Use 2–40 letters, digits, spaces, & ( ) - _" });
+
+    let locations = await loadGlobalLocations();
+    if (locations.some(l => l.toLowerCase() === name.toLowerCase())) {
+      return res.status(409).json({ error: `"${name}" already exists`, locations });
+    }
+    if (locations.length >= 15) {
+      return res.status(400).json({ error: "Maximum 15 locations", locations });
+    }
+    locations = [...locations, name];
+    await saveGlobalLocations(locations);
+
+    const auditId = String(req.body?.auditId || "").trim();
+    if (auditId) {
+      const auditRef = doc(db, "stock_audits", auditId);
+      const auditSnap = await getDoc(auditRef);
+      if (!auditSnap.exists()) return res.status(404).json({ error: "Audit not found", locations });
+      const auditLocs = auditSnap.data().locations || [];
+      if (!auditLocs.includes(name)) {
+        await updateDoc(auditRef, { locations: [...auditLocs, name] });
+      }
+      const itemsSnap = await getDocs(collection(db, "stock_audits", auditId, "items"));
+      for (let i = 0; i < itemsSnap.docs.length; i += 400) {
+        const batch = writeBatch(db);
+        itemsSnap.docs.slice(i, i + 400).forEach(d => {
+          batch.update(d.ref, { [`counts.${name}`]: { display: 0, stock: 0 } });
+        });
+        await batch.commit();
+      }
+    }
+
+    logActivity({ action: "stock_audit_location_add", entityType: "stock_audit", entityId: auditId || "global", label: name, details: "Location added to stock audit", req });
+    res.json({ success: true, locations });
+  } catch (err) {
+    console.error("/stock-audit/locations POST error:", err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/* Remove a location. Refuses while it still holds counts unless force=true —
+   the removal drops those counts, but the immutable logs/* rows are kept. */
+app.delete("/stock-audit/locations/:name", authenticate, authorize(["admin"]), async (req, res) => {
+  try {
+    const name = decodeURIComponent(req.params.name);
+    let locations = await loadGlobalLocations();
+    if (!locations.includes(name)) {
+      return res.status(404).json({ error: `"${name}" is not a location`, locations });
+    }
+    if (locations.length <= 1) {
+      return res.status(400).json({ error: "Keep at least one location", locations });
+    }
+
+    const auditId = String(req.query.auditId || "").trim();
+    const force = req.query.force === "true";
+    if (auditId) {
+      const auditRef = doc(db, "stock_audits", auditId);
+      const auditSnap = await getDoc(auditRef);
+      if (!auditSnap.exists()) return res.status(404).json({ error: "Audit not found", locations });
+
+      const itemsSnap = await getDocs(collection(db, "stock_audits", auditId, "items"));
+      const counted = itemsSnap.docs.filter(d => {
+        const c = d.data()?.counts?.[name];
+        return c && ((Number(c.display) || 0) + (Number(c.stock) || 0)) > 0;
+      });
+      if (counted.length && !force) {
+        return res.status(409).json({
+          error: `${counted.length} SKU(s) already have counts at "${name}"`,
+          requiresForce: true, affected: counted.length, locations
+        });
+      }
+
+      // Drop the map key from every item (logs stay untouched).
+      for (let i = 0; i < itemsSnap.docs.length; i += 400) {
+        const batch = writeBatch(db);
+        itemsSnap.docs.slice(i, i + 400).forEach(d => {
+          batch.update(d.ref, { [`counts.${name}`]: deleteField() });
+        });
+        await batch.commit();
+      }
+      const remainingForAudit = (auditSnap.data().locations || []).filter(l => l !== name);
+      await updateDoc(auditRef, { locations: remainingForAudit });
+    }
+
+    locations = locations.filter(l => l !== name);
+    await saveGlobalLocations(locations);
+    logActivity({ action: "stock_audit_location_delete", entityType: "stock_audit", entityId: auditId || "global", label: name, details: `Location removed (force=${force})`, req });
+    res.json({ success: true, locations });
+  } catch (err) {
+    console.error("/stock-audit/locations DELETE error:", err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/* List audit snapshots — admins and granted auditors (picker only). */
+app.get("/stock-audit", authenticate, async (req, res) => {
+  try {
+    const auditor = await resolveAuditor(req.user);
+    if (!auditor.allowed) return res.status(403).json({ error: "Stock audit access not granted" });
+    const snap = await getDocs(collection(db, "stock_audits"));
+    const audits = snap.docs.map(d => {
+      const v = d.data();
+      return {
+        id: d.id,
+        month: v.month || d.id,
+        locations: v.locations || DEFAULT_AUDIT_LOCATIONS,
+        itemCount: v.itemCount || 0,
+        sheets: v.sheets || [],
+        anomalies: v.anomalies || [],
+        createdAt: v.createdAt || "",
+        createdBy: v.createdBy || ""
+      };
+    }).sort((a, b) => String(b.id).localeCompare(String(a.id)));
+    trackReads("stockAudit", snap.docs.length);
+    res.json(audits);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/* Upload a parsed Tally snapshot. Writes the parent doc + items/ in batches. */
+app.post("/stock-audit", authenticate, authorize(["admin"]), async (req, res) => {
+  try {
+    const { auditId, month, sheets, anomalies, items } = req.body || {};
+    const id = String(auditId || month || "").trim();
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(id)) {
+      return res.status(400).json({ error: "auditId must look like 2026-12" });
+    }
+    if (!Array.isArray(items) || !items.length) {
+      return res.status(400).json({ error: "No items to save" });
+    }
+    if (items.length > 20000) {
+      return res.status(413).json({ error: "Too many rows (max 20000)" });
+    }
+    // Always the shared location list: a stale admin tab once re-uploaded a
+    // snapshot with locations that had already been removed, silently reverting
+    // the audit. Snapshot locations are kept in sync by the add/remove routes.
+    const locs = await loadGlobalLocations();
+    if (!locs.length) return res.status(400).json({ error: "No stock locations configured" });
+
+    const auditRef = doc(db, "stock_audits", id);
+    const existing = await getDoc(auditRef);
+    if (existing.exists() && req.body.overwrite !== true) {
+      return res.status(409).json({ error: `Audit ${id} already exists`, exists: true });
+    }
+
+    // Normalise rows and give each a deterministic, Firestore-safe doc id.
+    // sanitizeRequest() has already HTML-escaped every string, so decode once
+    // here — both clients re-escape at render time.
+    const decodeEnt = s => String(s == null ? "" : s)
+      .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"').replace(/&#x27;/g, "'")
+      .replace(/&amp;/g, "&");
+    const seen = new Set();
+    const rows = items.map(it => {
+      const tallyName = decodeEnt(it.tallyName).trim();
+      const category  = decodeEnt(it.category).trim();
+      const subType   = decodeEnt(it.subType).trim();
+      const brand     = decodeEnt(it.brand).trim();
+      let itemId = createHash("sha1").update(category + "|" + tallyName).digest("hex").slice(0, 20);
+      if (seen.has(itemId)) itemId = createHash("sha1").update(category + "|" + tallyName + "|" + subType + brand).digest("hex").slice(0, 20);
+      seen.add(itemId);
+      const counts = {};
+      locs.forEach(l => { counts[l] = { display: 0, stock: 0 }; });
+      return {
+        itemId, category, subType, brand, tallyName,
+        normalizedSearch: String(it.normalizedSearch || tallyName).toUpperCase().replace(/[^A-Z0-9]/g, ""),
+        tallyQty: Number(it.tallyQty) || 0,
+        wasBlank: it.wasBlank === true,
+        counts
+      };
+    });
+
+    await setDoc(auditRef, {
+      auditId: id,
+      month: String(month || id),
+      locations: locs,
+      sheets: Array.isArray(sheets) ? sheets : [],
+      anomalies: Array.isArray(anomalies) ? anomalies : [],
+      itemCount: rows.length,
+      createdAt: new Date().toISOString(),
+      createdBy: req.user?.name || req.user?.staffId || "admin",
+      status: "open"
+    }, { merge: false });
+
+    // Clear previous items when overwriting so removed SKUs don't linger.
+    if (existing.exists()) {
+      const oldItems = await getDocs(collection(db, "stock_audits", id, "items"));
+      for (let i = 0; i < oldItems.docs.length; i += 400) {
+        const b = writeBatch(db);
+        oldItems.docs.slice(i, i + 400).forEach(d => b.delete(d.ref));
+        await b.commit();
+      }
+    }
+
+    for (let i = 0; i < rows.length; i += 400) {
+      const batch = writeBatch(db);
+      rows.slice(i, i + 400).forEach(r => {
+        const { itemId, ...data } = r;
+        batch.set(doc(db, "stock_audits", id, "items", itemId), data);
+      });
+      await batch.commit();
+    }
+
+    logActivity({ action: "stock_audit_upload", entityType: "stock_audit", entityId: id, label: id, details: `${rows.length} SKUs across ${locs.join(", ")}`, req });
+    res.json({ success: true, auditId: id, itemCount: rows.length, locations: locs });
+  } catch (err) {
+    console.error("/stock-audit POST error:", err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/* Snapshot + items for the counting UI and the admin traffic-light table. */
+app.get("/stock-audit/:auditId", authenticate, async (req, res) => {
+  try {
+    const auditor = await resolveAuditor(req.user);
+    if (!auditor.allowed) return res.status(403).json({ error: "Stock audit access not granted" });
+    const auditId = req.params.auditId;
+    const auditSnap = await getDoc(doc(db, "stock_audits", auditId));
+    if (!auditSnap.exists()) return res.status(404).json({ error: "Audit not found" });
+    const meta = auditSnap.data();
+    const itemsSnap = await getDocs(collection(db, "stock_audits", auditId, "items"));
+    const items = itemsSnap.docs.map(d => ({ itemId: d.id, ...d.data() }));
+    trackReads("stockAudit", itemsSnap.docs.length + 1);
+    res.json({
+      auditId,
+      month: meta.month || auditId,
+      locations: meta.locations || DEFAULT_AUDIT_LOCATIONS,
+      sheets: meta.sheets || [],
+      anomalies: meta.anomalies || [],
+      itemCount: items.length,
+      createdAt: meta.createdAt || "",
+      canEdit: auditor.isAdmin,
+      items
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/* One tap = one atomic increment + one immutable log row. Never overwrites. */
+app.post("/stock-audit/:auditId/count", authenticate, async (req, res) => {
+  try {
+    const auditor = await resolveAuditor(req.user);
+    if (!auditor.allowed) return res.status(403).json({ error: "Stock audit access not granted" });
+
+    const auditId = req.params.auditId;
+    const { itemId, location, field, serial } = req.body || {};
+    const delta = Number(req.body?.delta);
+    if (!itemId || !location || !AUDIT_FIELDS.includes(field) || ![1, -1].includes(delta)) {
+      return res.status(400).json({ error: "itemId, location, field (display|stock), delta (±1) required" });
+    }
+    const auditSnap = await getDoc(doc(db, "stock_audits", auditId));
+    if (!auditSnap.exists()) return res.status(404).json({ error: "Audit not found" });
+    const locs = auditSnap.data().locations || DEFAULT_AUDIT_LOCATIONS;
+    if (!locs.includes(location)) return res.status(400).json({ error: "Unknown location" });
+
+    const itemRef = doc(db, "stock_audits", auditId, "items", itemId);
+    const logRef  = doc(collection(db, "stock_audits", auditId, "logs"));
+    const ts      = new Date().toISOString();
+
+    const result = await runTransaction(db, async tx => {
+      const snap = await tx.get(itemRef);
+      if (!snap.exists()) throw new Error("Item not found");
+      const cur = snap.data()?.counts?.[location]?.[field];
+      const before = Number.isFinite(cur) ? cur : 0;
+      const after = Math.max(0, before + delta);
+      if (after === before) return { after, changed: false };
+      // Nested field path keeps the increment additive and write-scoped.
+      tx.update(itemRef, { [`counts.${location}.${field}`]: increment(delta) });
+      tx.set(logRef, {
+        itemId, auditorId: auditor.id, auditorName: auditor.name,
+        location, field, delta, serial: String(serial || "").trim(), ts
+      });
+      return { after, changed: true };
+    });
+
+    res.json({ success: true, value: result.after, changed: result.changed });
+  } catch (err) {
+    console.error("/stock-audit count error:", err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/* Immutable trail, newest first. */
+app.get("/stock-audit/:auditId/logs", authenticate, authorize(["admin"]), async (req, res) => {
+  try {
+    const auditId = req.params.auditId;
+    const n = Math.min(Number(req.query.limit) || 200, 500);
+    const snap = await getDocs(query(
+      collection(db, "stock_audits", auditId, "logs"),
+      orderBy("ts", "desc"),
+      limit(n)
+    ));
+    trackReads("stockAudit", snap.docs.length);
+    res.json(snap.docs.map(d => ({ logId: d.id, ...d.data() })));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
