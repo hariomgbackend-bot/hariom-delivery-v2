@@ -1174,6 +1174,8 @@
   </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/fuse.js/7.0.0/fuse.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.21/index.global.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js"></script>
 <script src="/shared.js?v=4"></script>
   <link rel="stylesheet" href="/typography.css">
 </head>
@@ -1192,6 +1194,8 @@
     </div>
   </div>
   <div style="display:flex;gap:6px;">
+    <button class="dark-toggle" id="alarmBtn" onclick="openAlarmSetup()" title="Phone alarm — rings when closed or locked">📟</button>
+    <button class="dark-toggle" id="alertsBtn" onclick="enableStaffAlerts()" title="Enable buzz alerts">🔕</button>
     <button class="dark-toggle" id="darkToggleBtn" onclick="toggleDarkMode()" title="Toggle theme">☀️</button>
     <button class="dark-toggle" onclick="doLogout()" title="Logout" style="font-size:13px;padding:6px 8px;">🚪</button>
   </div>
@@ -2664,6 +2668,7 @@ function toggleDarkMode() {
 document.addEventListener("DOMContentLoaded", () => {
   const isDark = document.documentElement.getAttribute("data-theme") !== "light";
   document.getElementById("darkToggleBtn").textContent = isDark ? "☀️" : "🌙";
+  updateAlertsBtn();
 });
 
 /* showToast shared via /shared.js?v=2 */
@@ -2685,6 +2690,368 @@ function jwtBrand(token) {
 
 window.authGetToken = getToken;
 window.authOnError = doLogout;
+
+/* ════════════════════════════════════════════════
+   STAFF ALERTS — buzzer from service.html
+   Two channels, both handled here:
+     • SSE (/sse, type "buzz")  → plays audio while the tab is open,
+                                  including while it is in the background
+     • FCM push                 → OS notification when the tab is closed
+                                  or the phone is locked
+   Browsers only allow audio after a user gesture, so the AudioContext is
+   created/resumed on the first tap anywhere (see unlockStaffAudio).
+════════════════════════════════════════════════ */
+const STAFF_FIREBASE_CONFIG = {
+  apiKey:            "AIzaSyBfQlLpHbuRsZ7YKIFBj8Fa5o-HMo0SBrU",
+  authDomain:        "hariom-delivery.firebaseapp.com",
+  projectId:         "hariom-delivery",
+  storageBucket:     "hariom-delivery.firebasestorage.app",
+  messagingSenderId: "60300951507",
+  appId:             "1:60300951507:web:e5d55d0d18dc2000b47926"
+};
+const STAFF_VAPID_KEY = "BMiekPX2di-maWY-3KoprJFLy2OVNPiqvjuz9W9mpNDuOPWDMhstKpaja8A2zKkp8XpmKxETbi_3hoMaPVgB0dE";
+
+let _staffAudioCtx   = null;
+let _staffSSE        = null;
+let _staffMessaging  = null;
+let _staffPushToken  = null;
+let _staffLastBuzzAt = 0;
+let _staffTitleTimer = null;
+
+function unlockStaffAudio() {
+  try {
+    if (!_staffAudioCtx) _staffAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (_staffAudioCtx.state === "suspended") _staffAudioCtx.resume().catch(() => {});
+  } catch (_) {}
+}
+["pointerdown", "touchstart", "keydown"].forEach(ev =>
+  document.addEventListener(ev, unlockStaffAudio, { passive: true }));
+
+function decodeEnt(s) {
+  const d = document.createElement("textarea");
+  d.innerHTML = String(s == null ? "" : s);
+  return d.value;
+}
+
+/* Four harsh square-wave pulses — a buzzer, not a chime. */
+function playStaffBuzzer() {
+  unlockStaffAudio();
+  const ctx = _staffAudioCtx;
+  if (!ctx) return;
+  if (ctx.state === "suspended") ctx.resume().catch(() => {});
+  const t0 = ctx.currentTime;
+  [0, 0.30, 0.60, 1.20].forEach((offset, i) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "square";
+    osc.frequency.setValueAtTime(i === 3 ? 660 : 880, t0 + offset);
+    gain.gain.setValueAtTime(0.0001, t0 + offset);
+    gain.gain.exponentialRampToValueAtTime(0.18, t0 + offset + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + offset + 0.22);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(t0 + offset); osc.stop(t0 + offset + 0.24);
+  });
+  try { navigator.vibrate?.([300, 120, 300, 120, 500]); } catch (_) {}
+}
+
+/* SSE and FCM can deliver the same buzz; ring once per 2.5s. */
+function showStaffBuzz(message, by) {
+  const now = Date.now();
+  if (now - _staffLastBuzzAt < 2500) return;
+  _staffLastBuzzAt = now;
+
+  const text = decodeEnt(message) || "Please come to the service desk";
+  const who  = decodeEnt(by || "");
+  playStaffBuzzer();
+  try { showToast(`🔔 ${esc(text)}${who ? " — " + esc(who) : ""}`); } catch (_) {}
+
+  let n = 0;
+  const orig = document.title.replace(/^🔔 /, "");
+  clearInterval(_staffTitleTimer);
+  _staffTitleTimer = setInterval(() => {
+    document.title = n % 2 === 0 ? "🔔 " + text : orig;
+    if (++n >= 16) { clearInterval(_staffTitleTimer); document.title = orig; }
+  }, 500);
+}
+
+function connectStaffSSE() {
+  if (_staffSSE) { try { _staffSSE.close(); } catch (_) {} _staffSSE = null; }
+  const token = getToken();
+  if (!token) return;
+  const es = new EventSource(`${BASE_URL}/sse?token=${encodeURIComponent(token)}`);
+  _staffSSE = es;
+  es.addEventListener("refresh", e => {
+    let d = null;
+    try { d = JSON.parse(e.data); } catch (_) { return; }
+    if (d && d.type === "buzz") showStaffBuzz(d.message, d.by);
+  });
+  es.onerror = () => { es.close(); _staffSSE = null; setTimeout(connectStaffSSE, 5000); };
+}
+
+/* Must be called from a click/tap so the permission prompt is allowed. */
+function ensureStaffPushPermission() {
+  try {
+    if (!("Notification" in window) || !("serviceWorker" in navigator)) return;
+    if (Notification.permission === "default") Notification.requestPermission().catch(() => {});
+  } catch (_) {}
+}
+
+async function registerStaffPush() {
+  try {
+    if (!("serviceWorker" in navigator) || !("Notification" in window)) return;
+    if (typeof firebase === "undefined" || !firebase.messaging) return;
+    // Never auto-prompt — only register once the user has granted permission.
+    if (Notification.permission !== "granted") return;
+
+    const reg = await navigator.serviceWorker.register("/firebase-messaging-sw.js", { scope: "/" });
+
+    if (!_staffMessaging) {
+      const app = firebase.apps?.length ? firebase.app() : firebase.initializeApp(STAFF_FIREBASE_CONFIG);
+      _staffMessaging = firebase.messaging(app);
+      // Foreground pushes: the OS shows nothing, so ring here.
+      _staffMessaging.onMessage(payload => {
+        const title = payload?.data?.title || payload?.notification?.title || "";
+        const body  = payload?.data?.body  || payload?.notification?.body  || "";
+        if (/buzz/i.test(title)) showStaffBuzz(body, "");
+      });
+    }
+
+    if (!_staffPushToken) {
+      _staffPushToken = await _staffMessaging.getToken({ vapidKey: STAFF_VAPID_KEY, serviceWorkerRegistration: reg });
+    }
+    if (!_staffPushToken) return;
+
+    // Re-saved on every login: a shared phone must ring for the staff member
+    // currently signed in, and the server clears this token from any other doc.
+    await authFetch(`${BASE_URL}/staff/push-token`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: _staffPushToken })
+    });
+    console.log("[staff push] token saved");
+  } catch (e) { console.warn("[staff push] registration failed:", e.message); }
+}
+
+/* Header bell: shows whether this device can receive buzzes, and is the
+   gesture that (re)opens the permission prompt if it was dismissed. */
+function updateAlertsBtn() {
+  const b = document.getElementById("alertsBtn");
+  if (!b) return;
+  const perm = ("Notification" in window) ? Notification.permission : "unsupported";
+  b.textContent = perm === "granted" ? "🔔" : "🔕";
+  b.title = perm === "granted"
+    ? "Buzz alerts are on"
+    : perm === "denied"
+      ? "Notifications blocked — allow them in browser settings"
+      : "Tap to enable buzz alerts";
+  b.style.opacity = perm === "granted" ? "1" : "0.65";
+}
+
+async function enableStaffAlerts() {
+  unlockStaffAudio();
+  if (!("Notification" in window)) { showToast("❌ This browser cannot show notifications"); return; }
+  if (Notification.permission === "granted") {
+    showToast("🔔 Buzz alerts are already on");
+    registerStaffPush();
+    updateAlertsBtn();
+    return;
+  }
+  if (Notification.permission === "denied") {
+    showToast("🔕 Blocked — open browser settings → Notifications, allow this site, then reload");
+    return;
+  }
+  try {
+    const p = await Notification.requestPermission();
+    updateAlertsBtn();
+    if (p === "granted") {
+      showToast("🔔 Buzz alerts enabled");
+      connectStaffSSE();
+      registerStaffPush();
+    } else {
+      showToast("🔕 Alerts not enabled — the buzzer can only ring while this tab is open");
+    }
+  } catch (_) { showToast("❌ Could not enable alerts"); }
+}
+
+/* ── Phone alarm (ntfy) — rings with the browser closed and the phone locked.
+   The ntfy app owns its notification channel, so the sound is an alarm and
+   it can override Do Not Disturb once the permission is granted. ── */
+/* ntfy store links and the closest thing a web page has to an "is it
+   installed?" check: on Android an intent:// link opens the app when it is
+   present and otherwise follows its fallback straight to the Play Store. */
+const NTFY_ANDROID_STORE = "https://play.google.com/store/apps/details?id=io.heckel.ntfy";
+const NTFY_IOS_STORE     = "https://apps.apple.com/us/app/ntfy/id1625396347";
+const NTFY_APP_PACKAGE   = "io.heckel.ntfy";
+
+function isAndroidPhone() { return /Android/i.test(navigator.userAgent); }
+function isIOSPhone() {
+  return /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+function ntfyMarkedDone() { try { return localStorage.getItem("ntfySetupDone") === "1"; } catch (_) { return false; } }
+function markNtfyDone() { try { localStorage.setItem("ntfySetupDone", "1"); } catch (_) {} }
+
+function ntfyDeepLink(topic, host) {
+  return `ntfy://${host}/${encodeURIComponent(topic)}`;
+}
+
+/* Android intent: opens ntfy when installed; when it isn't, Chrome follows
+   browser_fallback_url to the Play Store. This is the "installed?" check —
+   a web page cannot query installed apps directly. */
+function ntfyAndroidIntent(topic, host) {
+  const fallback = encodeURIComponent(NTFY_ANDROID_STORE);
+  return `intent://${host}/${encodeURIComponent(topic)}` +
+    `#Intent;scheme=ntfy;package=${NTFY_APP_PACKAGE};S.browser_fallback_url=${fallback};end`;
+}
+
+function openNtfyApp(topic, host) {
+  if (isAndroidPhone()) {
+    window.location.href = ntfyAndroidIntent(topic, host);
+    return;
+  }
+  if (isIOSPhone()) {
+    // Safari has no fallback for custom schemes: try the app, and if the page
+    // never went to the background, point at the App Store instead.
+    let opened = false;
+    const onVis = () => { if (document.hidden) opened = true; };
+    document.addEventListener("visibilitychange", onVis);
+    window.location.href = ntfyDeepLink(topic, host);
+    setTimeout(() => {
+      document.removeEventListener("visibilitychange", onVis);
+      if (!opened && !document.hidden) {
+        showToast("If ntfy didn't open, install it from the App Store");
+      }
+    }, 1800);
+    return;
+  }
+  window.location.href = ntfyDeepLink(topic, host);
+}
+
+async function openAlarmSetup() {
+  if (!getToken()) { showToast("Log in first"); return; }
+  try {
+    const res = await authFetch(`${BASE_URL}/staff/alarm-info`);
+    const d = await res.json().catch(() => ({}));
+    if (!d.configured) {
+      showToast("📟 Phone alarm is not configured on the server");
+      return;
+    }
+    showAlarmModal(d);
+  } catch (e) {
+    showToast("❌ Could not load alarm setup");
+  }
+}
+
+function showAlarmModal(d) {
+  document.getElementById("alarmSetupModal")?.remove();
+  const topic = String(d.topic || "");
+  const host  = String(d.host || "ntfy.sh");
+  const el = document.createElement("div");
+  el.id = "alarmSetupModal";
+  el.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.62);" +
+    "display:flex;align-items:center;justify-content:center;padding:18px;";
+  el.innerHTML = `
+    <div role="dialog" aria-modal="true" style="background:var(--surface,#111827);color:var(--on-surface,#e5e7eb);
+      width:100%;max-width:430px;max-height:86vh;overflow:auto;border-radius:16px;padding:18px;
+      box-shadow:0 24px 70px rgba(0,0,0,.45);border:1px solid rgba(148,163,184,.18);">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <div style="font-weight:800;font-size:16px;">📟 Phone alarm</div>
+        <button onclick="document.getElementById('alarmSetupModal').remove()"
+          style="background:none;border:none;color:inherit;font-size:20px;line-height:1;cursor:pointer;padding:4px;">✕</button>
+      </div>
+      ${ntfyMarkedDone() ? `
+        <div style="font-size:12px;font-weight:700;color:#34d399;background:rgba(52,211,153,.10);
+          border:1px solid rgba(52,211,153,.30);border-radius:9px;padding:8px 10px;margin-bottom:12px;">
+          ✓ Set up on this device
+        </div>` : ""}
+      <p style="font-size:13px;line-height:1.5;margin:0 0 12px;opacity:.85;">
+        This is the only channel that rings when <b>staff.html is closed</b> and the
+        <b>phone is locked</b>. One-time setup on each phone:
+      </p>
+      <ol style="font-size:13px;line-height:1.65;padding-left:18px;margin:0 0 12px;">
+        <li>Install <b>ntfy</b> from the store below</li>
+        <li>Open ntfy and subscribe to
+          <code style="background:rgba(148,163,184,.16);padding:2px 6px;border-radius:6px;">${esc(topic)}</code>
+          on <b>${esc(host)}</b>
+        </li>
+        <li>Long-press <b>ntfy</b> → Notifications → the <b>max/urgent</b> channel,
+          then set a sound and enable <b>override Do Not Disturb</b>
+        </li>
+      </ol>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <a href="${NTFY_ANDROID_STORE}" target="_blank" rel="noopener"
+          style="flex:1;min-width:140px;text-align:center;text-decoration:none;
+          background:#1a7f37;color:#fff;font-weight:700;font-size:13px;padding:10px 12px;border-radius:10px;">
+          ▶ Google Play</a>
+        <a href="${NTFY_IOS_STORE}" target="_blank" rel="noopener"
+          style="flex:1;min-width:140px;text-align:center;text-decoration:none;
+          background:#111827;color:#fff;border:1px solid rgba(255,255,255,.25);
+          font-weight:700;font-size:13px;padding:10px 12px;border-radius:10px;">
+          App Store</a>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button onclick="openNtfyApp('${esc(topic)}','${esc(host)}')"
+          style="flex:1;min-width:150px;
+          background:#2563eb;color:#fff;border:none;font-weight:700;font-size:13px;
+          padding:10px 12px;border-radius:10px;cursor:pointer;">
+          Open ntfy &amp; subscribe</button>
+        <button onclick="copyAlarmTopic('${esc(topic)}')" style="flex:1;min-width:120px;
+          background:rgba(148,163,184,.16);color:inherit;border:1px solid rgba(148,163,184,.28);
+          font-weight:700;font-size:13px;padding:10px 12px;border-radius:10px;cursor:pointer;">
+          Copy topic</button>
+      </div>
+      ${ntfyMarkedDone() ? "" : `
+        <button onclick="markNtfyDone(); document.getElementById('alarmSetupModal').remove(); showToast('✅ This phone is marked as set up');"
+          style="width:100%;margin-top:10px;background:none;border:none;color:inherit;
+          opacity:.75;font-size:12px;text-decoration:underline;cursor:pointer;">
+          ✓ Already installed? Mark this phone as set up
+        </button>`}
+      <div style="font-size:11px;opacity:.6;margin-top:12px;">
+        If the app asks for a server address, use <b>${esc(host)}</b> and topic <b>${esc(topic)}</b>.
+        Keep this topic private — anyone who knows it can send alarms.
+      </div>
+    </div>`;
+  document.body.appendChild(el);
+  el.addEventListener("click", e => { if (e.target === el) el.remove(); });
+}
+
+async function copyAlarmTopic(topic) {
+  try {
+    await navigator.clipboard.writeText(topic);
+    showToast("✅ Topic copied");
+  } catch (_) {
+    showToast("Topic: " + topic);
+  }
+}
+
+/* One-time nudge on a phone that hasn't set the alarm app up yet. There is no
+   web API that can see whether ntfy is installed, so this is driven by the
+   "marked as set up" flag and shown at most once per device. */
+function maybeShowNtfyPrompt() {
+  if (!isAndroidPhone() && !isIOSPhone()) return;
+  if (ntfyMarkedDone()) return;
+  try { if (localStorage.getItem("ntfyPromptShown") === "1") return; } catch (_) { return; }
+  try { localStorage.setItem("ntfyPromptShown", "1"); } catch (_) {}
+  if (document.getElementById("ntfyPrompt")) return;
+
+  const el = document.createElement("div");
+  el.id = "ntfyPrompt";
+  el.style.cssText = "position:fixed;left:12px;right:12px;bottom:14px;z-index:9000;" +
+    "background:var(--surface,#111827);color:var(--on-surface,#e5e7eb);" +
+    "border:1px solid rgba(96,165,250,.45);border-radius:14px;padding:12px 14px;" +
+    "display:flex;gap:10px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.35);";
+  el.innerHTML = `
+    <div style="font-size:22px;">📟</div>
+    <div style="flex:1;font-size:12px;line-height:1.4;">
+      <b>Ring when your phone is locked</b><br>
+      <span style="opacity:.75;">Set up the ntfy alarm — one time.</span>
+    </div>
+    <button onclick="this.closest('#ntfyPrompt').remove(); openAlarmSetup();"
+      style="background:#2563eb;color:#fff;border:none;border-radius:9px;padding:8px 12px;
+      font-weight:700;font-size:12px;cursor:pointer;">Set up</button>
+    <button onclick="this.closest('#ntfyPrompt').remove();"
+      style="background:none;border:none;color:inherit;font-size:16px;cursor:pointer;padding:4px;">✕</button>`;
+  document.body.appendChild(el);
+}
 
 function getUserNameFromToken() {
   const t = getToken();
@@ -2736,6 +3103,10 @@ async function loadStaffList() {
 
 /* ── LOGIN ── */
 async function doLogin() {
+  // Asked from this click so the browser accepts the permission prompt.
+  ensureStaffPushPermission();
+  unlockStaffAudio();
+
   const staffSel = document.getElementById("staffSelect");
   const pinEl    = document.getElementById("pinInput");
   const msg      = document.getElementById("loginMsg");
@@ -2779,6 +3150,9 @@ async function doLogin() {
     localStorage.setItem("staffStoreId", staffStoreId);
     localStorage.setItem("staffBrand", staffBrand);
     localStorage.setItem("staffColor", staffColor);
+
+    connectStaffSSE();
+    setTimeout(registerStaffPush, 1200);
 
     msg.style.color = "var(--tertiary)"; msg.textContent = "Welcome " + data.name + "!";
     setTimeout(showMainPanel, 400);
@@ -2850,6 +3224,12 @@ function showMainPanel() {
   const lAltEl = document.getElementById("lAltPhone");
   if (lAltEl) lAltEl.addEventListener("input", function() { this.value = this.value.replace(/\D/g, ""); });
   setTimeout(showWelcomeOnce, 600);
+
+  // Buzzer: keep the SSE line open and register this device for push.
+  connectStaffSSE();
+  setTimeout(registerStaffPush, 1500);
+  updateAlertsBtn();
+  setTimeout(maybeShowNtfyPrompt, 2600);
 }
 
 // Auto-refresh calendar data every 60s so admin color/event edits show up
@@ -2876,6 +3256,12 @@ function updateHomeCounts() {
 }
 
 function doLogout() {
+  // Stop buzzes on this device — fire and forget before the token is cleared.
+  try {
+    const t = getToken();
+    if (t) fetch(`${BASE_URL}/staff/push-token`, { method: "DELETE", headers: { Authorization: "Bearer " + t } }).catch(() => {});
+  } catch (_) {}
+
   staffToken = null; staffId = null; staffName = ""; staffWeeklyOff = ""; staffColor = "";
   allDeliveries = []; allLeads = []; staffPerms = {};
   priceGuideData = []; calendarEvents = [];
@@ -2892,6 +3278,7 @@ function doLogout() {
   document.getElementById("headerSub").textContent       = "Staff Panel";
   document.getElementById("loginMsg").textContent        = "";
   document.getElementById("pinInput").value              = "";
+  if (_staffSSE) { try { _staffSSE.close(); } catch (_) {} _staffSSE = null; }
   loadStaffList();
 }
 

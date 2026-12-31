@@ -16,13 +16,34 @@ messaging.onBackgroundMessage(function(payload) {
 
   const title = payload?.data?.title || "New Notification";
   const body  = payload?.data?.body  || "";
+  const isBuzz = /buzz/i.test(title);
 
   self.registration.showNotification(title, {
     body: body,
-    icon: "/icons/icon-192.png",
-    requireInteraction: true
+    icon: "/icons/icon-192x192.png",
+    badge: "/icons/icon-72x72.png",
+    requireInteraction: true,
+    tag: isBuzz ? "buzz" : undefined,
+    renotify: isBuzz,
+    vibrate: isBuzz ? [400, 150, 400, 150, 600] : undefined,
+    timestamp: Date.now()
   });
 
+});
+
+/* Clicking a buzzer notification opens (or focuses) the staff panel. */
+self.addEventListener("notificationclick", event => {
+  const isBuzz = event.notification.tag === "buzz" || /buzz/i.test(event.notification.title || "");
+  if (!isBuzz) return;
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
+      for (const c of list) {
+        if (c.url.includes("/staff.html")) return c.focus();
+      }
+      return self.clients.openWindow("/staff.html");
+    })
+  );
 });
 
 /* ════════════════════════════════════════════════════

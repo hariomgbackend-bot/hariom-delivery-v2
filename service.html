@@ -609,6 +609,9 @@
     </div>
     <div class="header-right">
       <span class="header-user" id="headerUser">—</span>
+      <button class="header-btn" id="buzzStaffBtn" onclick="buzzStaff()" title="Ring every staff panel">
+        <span class="material-symbols-outlined" style="font-size:15px;">notifications_active</span> Buzz Staff
+      </button>
       <a href="service_analytics.html" class="header-btn" style="text-decoration:none;">
         <span class="material-symbols-outlined" style="font-size:15px;">analytics</span> Analytics
       </a>
@@ -2818,6 +2821,28 @@ async function executeDeleteTicket(id) {
     renderTickets();
     updateStats();
   } catch(e) { showToast("❌ Network error"); }
+}
+
+/* ── BUZZ STAFF — ring every staff panel (SSE + push) ── */
+async function buzzStaff() {
+  const btn = document.getElementById("buzzStaffBtn");
+  if (btn) { btn.disabled = true; btn.style.opacity = "0.6"; }
+  try {
+    const res = await authFetch(`${BASE_URL}/service/buzz`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "Please come to the service desk" })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { showToast("❌ " + (data.error || "Buzz failed")); return; }
+    const bits = [];
+    if (data.pushed) bits.push(data.pushed + " device" + (data.pushed === 1 ? "" : "s"));
+    if (data.alarm) bits.push("phone alarm");
+    showToast("🔔 Staff buzzed" + (bits.length ? " · " + bits.join(" · ") : ""));
+  } catch (e) {
+    showToast("❌ Network error — staff may be offline");
+  } finally {
+    if (btn) { btn.disabled = false; btn.style.opacity = ""; }
+  }
 }
 
 /* ── SERVICE PUSH TOKEN REGISTRATION (fixed) ── */

@@ -52,6 +52,13 @@ const PHONE_NUMBER_ID  = process.env.PHONE_NUMBER_ID;
 const FAST2SMS_API_KEY = process.env.FAST2SMS_API_KEY;
 const OPENWEATHER_API_KEY = process.env.OPENWEATHER_API_KEY || "";
 
+/* ntfy — a native alarm channel that rings even when staff.html is closed
+   or the phone is locked. The topic name is the only secret; keep it random. */
+const NTFY_URL   = (process.env.NTFY_URL || "https://ntfy.sh").replace(/\/+$/, "");
+const NTFY_TOPIC = (process.env.NTFY_TOPIC || "").trim().replace(/[^A-Za-z0-9_-]/g, "");
+const NTFY_TOKEN = (process.env.NTFY_TOKEN || "").trim();
+const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || "https://hariom-delivery-v2.onrender.com").replace(/\/+$/, "");
+
 const upload = multer({ storage: multer.memoryStorage() });
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
@@ -77,7 +84,15 @@ app.use(cors({
   credentials: true
 }));
 app.use(helmet({ contentSecurityPolicy: false }));
-app.use(compression());
+app.use(compression({
+  // Server-Sent Events must go out uncompressed. gzip buffers the stream, so
+  // the browser's EventSource stays in CONNECTING and never delivers an event.
+  filter: (req, res) => {
+    const ct = res.getHeader("Content-Type");
+    if (typeof ct === "string" && ct.startsWith("text/event-stream")) return false;
+    return compression.filter(req, res);
+  }
+}));
 app.use(express.json({
   limit: "10mb",
   verify: (req, _res, buf) => { req.rawBody = buf.toString(); }
@@ -2313,6 +2328,88 @@ async function sendPushToToken(token, title, body, docRef = null, tokenField = n
       }
     }
     return false;
+  }
+}
+
+/* Staff buzzer push.
+   Web push cannot carry a custom sound — Chrome/iOS play the system
+   notification tone — but a high-urgency, renotifying notification with
+   vibration is the loudest a web app is allowed to be while closed or
+   locked. FCM's webpush.notification options are applied by the browser
+   itself, so they work even when the page is gone. */
+async function sendStaffBuzzPush(token, message, by, docRef = null) {
+  const title = "🔔 Buzzer";
+  const body  = `${message} — ${by}`;
+  try {
+    await admin.messaging().send({
+      token,
+      notification: { title, body },
+      data: { title, body, type: "buzz" },
+      webpush: {
+        headers: { Urgency: "high", TTL: "300" },
+        notification: {
+          title,
+          body,
+          icon: "/icons/icon-192x192.png",
+          badge: "/icons/icon-72x72.png",
+          vibrate: [400, 150, 400, 150, 600],
+          tag: "buzz",
+          renotify: true,
+          requireInteraction: true,
+          silent: false
+        }
+      }
+    });
+    return true;
+  } catch (err) {
+    console.warn("Staff buzz push failed:", err.message);
+    const isStale =
+      err.code === "messaging/registration-token-not-registered" ||
+      err.code === "messaging/invalid-registration-token" ||
+      err.message?.includes("Requested entity was not found") ||
+      err.message?.includes("registration-token-not-registered") ||
+      err.message?.includes("InvalidRegistration") ||
+      err.message?.includes("NotRegistered");
+    if (isStale && docRef) {
+      try { await updateDoc(docRef, { pushToken: null }); } catch (_) {}
+    }
+    return false;
+  }
+}
+
+/* Publish the buzz to ntfy.
+   The ntfy app owns its notification channel, so unlike web push this rings
+   with an alarm sound and can override Do Not Disturb on Android — and it
+   still arrives when the browser is closed or the phone is locked. */
+async function sendNtfyBuzz(message, by) {
+  if (!NTFY_TOPIC) return false;
+  const ctrl  = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 4000);
+  try {
+    const res = await fetch(`${NTFY_URL}/${encodeURIComponent(NTFY_TOPIC)}`, {
+      method: "POST",
+      headers: {
+        // ASCII only — HTTP headers cannot carry emoji.
+        "Title":    "Buzzer - staff needed",
+        "Priority": "urgent",
+        "Tags":     "rotating_light",
+        "Click":    `${PUBLIC_BASE_URL}/staff.html`,
+        ...(NTFY_TOKEN ? { Authorization: `Bearer ${NTFY_TOKEN}` } : {})
+      },
+      body: `${message} — ${by}`,
+      signal: ctrl.signal
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      console.warn("[ntfy] publish failed:", res.status, text.slice(0, 200));
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn("[ntfy] publish error:", err.message);
+    return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -6288,6 +6385,102 @@ app.post("/staff/login", pinLimiter, async (req, res) => {
     });
   } catch (err) {
     console.error("/staff/login error:", err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/* ════════════════════════════════════════════════
+   STAFF PUSH TOKEN
+   POST /staff/push-token — staff.html saves its FCM token on the
+   staff's own user doc so the service desk can buzz that device.
+════════════════════════════════════════════════ */
+app.post("/staff/push-token", authenticate, authorize(["staff"]), async (req, res) => {
+  try {
+    const token = String(req.body?.token || "").trim();
+    if (!token) return res.status(400).json({ error: "Token required" });
+
+    // One device = one staff member. A shared phone must not ring for the
+    // person who was signed in earlier, so drop this token from every other doc.
+    const same = await getDocs(query(collection(db, "staff_users"), where("pushToken", "==", token)));
+    await Promise.all(same.docs
+      .filter(d => d.id !== req.user.staff_id)
+      .map(d => updateDoc(d.ref, { pushToken: null })));
+
+    await setDoc(doc(db, "staff_users", req.user.staff_id), { pushToken: token }, { merge: true });
+    res.json({ success: true });
+  } catch (err) {
+    console.error("/staff/push-token error:", err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Logging out must stop the buzzes on this device.
+app.delete("/staff/push-token", authenticate, authorize(["staff"]), async (req, res) => {
+  try {
+    await updateDoc(doc(db, "staff_users", req.user.staff_id), { pushToken: null });
+    res.json({ success: true });
+  } catch (err) {
+    console.error("/staff/push-token DELETE error:", err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/* ════════════════════════════════════════════════
+   NTFY ALARM INFO
+   GET /staff/alarm-info — what the staff phone needs to subscribe so the
+   buzzer rings while staff.html is closed / the phone is locked.
+   The topic is only handed to an authenticated staff session.
+════════════════════════════════════════════════ */
+app.get("/staff/alarm-info", authenticate, authorize(["staff"]), (req, res) => {
+  if (!NTFY_TOPIC) return res.json({ configured: false });
+  let host = "ntfy.sh";
+  try { host = new URL(NTFY_URL).host; } catch (_) {}
+  res.json({
+    configured: true,
+    topic: NTFY_TOPIC,
+    host,
+    installUrl: "https://docs.ntfy.sh/subscribe/phone/",
+    webUrl: `${NTFY_URL}/${encodeURIComponent(NTFY_TOPIC)}`,
+    appUrl: `ntfy://${host}/${encodeURIComponent(NTFY_TOPIC)}`
+  });
+});
+
+/* ════════════════════════════════════════════════
+   BUZZER
+   POST /service/buzz — the service desk rings every staff panel.
+   Three channels fire together:
+     • SSE  → staff.html plays the buzzer while its tab is open
+     • FCM  → OS notification when the tab is closed/backgrounded
+     • ntfy → alarm on the staff phone even with the browser closed
+════════════════════════════════════════════════ */
+app.post("/service/buzz", authenticate, authorize(["service", "admin"]), async (req, res) => {
+  try {
+    // sanitizeRequest() has already HTML-escaped the body, so decode once for
+    // the notification body (OS notifications show entities literally).
+    const raw = String(req.body?.message || "").trim();
+    const message = (raw
+      .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&#x2F;/g, "/")
+      .slice(0, 120)) || "Please come to the service desk";
+    const by = req.user.name || req.user.role || "Service";
+
+    broadcastRefresh({ type: "buzz", message: raw || message, by, ts: Date.now() });
+
+    const snap = await getDocs(collection(db, "staff_users"));
+    const targets = snap.docs.filter(d => {
+      const s = d.data();
+      return s.role === "staff" && s.active !== false && s.pushToken;
+    });
+    const [results, alarm] = await Promise.all([
+      Promise.all(targets.map(d => sendStaffBuzzPush(d.data().pushToken, message, by, d.ref))),
+      sendNtfyBuzz(message, by)
+    ]);
+    const pushed = results.filter(Boolean).length;
+
+    console.log(`[buzz] by ${by} — SSE clients: ${sseClients.size}, push ok: ${pushed}/${targets.length}, ntfy: ${alarm}`);
+    res.json({ success: true, pushed, failed: targets.length - pushed, alarm });
+  } catch (err) {
+    console.error("/service/buzz error:", err.message);
     res.status(500).json({ error: err.message });
   }
 });
@@ -10900,17 +11093,24 @@ app.get("/sse", (req, res) => {
     "Content-Type": "text/event-stream",
     "Cache-Control": "no-cache",
     Connection: "keep-alive",
+    "X-Accel-Buffering": "no",
   });
+  res.flushHeaders?.();
   res.write("event: connected\ndata: {}\n\n");
+  res.flush?.();
   sseClients.add(res);
-  req.on("close", () => sseClients.delete(res));
+  // Comment frames keep proxies from timing the connection out.
+  const keepAlive = setInterval(() => {
+    try { res.write(": ping\n\n"); res.flush?.(); } catch (_) { clearInterval(keepAlive); }
+  }, 25000);
+  req.on("close", () => { clearInterval(keepAlive); sseClients.delete(res); });
 });
 
 // Broadcast events to all connected SSE clients
 function broadcastRefresh(event) {
   const msg = `event: refresh\ndata: ${JSON.stringify(event)}\n\n`;
   for (const client of sseClients) {
-    try { client.write(msg); } catch (_) { sseClients.delete(client); }
+    try { client.write(msg); client.flush?.(); } catch (_) { sseClients.delete(client); }
   }
 }
 
