@@ -6469,7 +6469,7 @@ app.post("/service/buzz", authenticate, authorize(["service", "admin"]), async (
     const message = (raw
       .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
       .replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&#x2F;/g, "/")
-      .slice(0, 120)) || "Please come to the service desk";
+      .slice(0, 300)) || "Please come to the service desk";
     const by = req.user.name || req.user.role || "Service";
 
     broadcastRefresh({ type: "buzz", message: raw || message, by, ts: Date.now() });

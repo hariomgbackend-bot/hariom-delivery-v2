@@ -609,9 +609,6 @@
     </div>
     <div class="header-right">
       <span class="header-user" id="headerUser">—</span>
-      <button class="header-btn" id="buzzStaffBtn" onclick="buzzStaff()" title="Ring every staff panel">
-        <span class="material-symbols-outlined" style="font-size:15px;">notifications_active</span> Buzz Staff
-      </button>
       <a href="service_analytics.html" class="header-btn" style="text-decoration:none;">
         <span class="material-symbols-outlined" style="font-size:15px;">analytics</span> Analytics
       </a>
@@ -929,6 +926,9 @@
     <div id="ctMsg" style="font-size:13px;font-weight:600;min-height:18px;margin:8px 0;text-align:center;"></div>
 
     <div class="popup-actions">
+      <button class="btn btn-primary" id="buzzTicketBtn" onclick="buzzFromForm(this)" title="Ask staff to raise this and send the ticket number">
+        <span class="material-symbols-outlined" style="font-size:15px;">notifications_active</span> Buzz Staff
+      </button>
       <button class="btn btn-teal" id="submitTicketBtn" onclick="submitCreateTicket()">
         <span class="material-symbols-outlined" style="font-size:15px;">save</span> Save Ticket
       </button>
@@ -1854,7 +1854,10 @@ function openTicketDetail(id) {
   `;
 
   document.getElementById("ticketDetailActions").innerHTML =
-    `<button class="btn btn-gray" onclick="closeTicketDetail()">Close</button>`;
+    `<button class="btn btn-primary" onclick="buzzTicket('${t.id}', this)">
+       <span class="material-symbols-outlined" style="font-size:14px;">notifications_active</span> Buzz Staff
+     </button>
+     <button class="btn btn-gray" onclick="closeTicketDetail()">Close</button>`;
 
   document.getElementById("ticketDetailPopup").classList.add("is-open");
   loadBrandActions(t);
@@ -2524,6 +2527,7 @@ async function submitCreateTicket() {
     const localAddr = [addr1, addr2, area, city, state && pincode ? state + " - " + pincode : (state || pincode)].filter(Boolean).join(", ");
     const localTicket = {
       id: data.id, type, status: "open",
+      storeId: document.getElementById("ctStore").value || "",
       in_stock: document.getElementById("ctInStock")?.checked || false,
       brand: ticketBrandName({ product_name: productName }),
       linked_delivery_id: document.getElementById("ctLinkedDeliveryId").value || null,
@@ -2823,14 +2827,34 @@ async function executeDeleteTicket(id) {
   } catch(e) { showToast("❌ Network error"); }
 }
 
-/* ── BUZZ STAFF — ring every staff panel (SSE + push) ── */
-async function buzzStaff() {
-  const btn = document.getElementById("buzzStaffBtn");
+/* ── BUZZ STAFF — ask a staff member to raise a ticket and WhatsApp it ──
+   The usual request is structured, so the message is built from the type and
+   product. It stays editable for the odd different ask. */
+function buzzMessageFor(type, product, customer) {
+  const kind = type === "complaint" ? "complaint" : "installation";
+  const p = String(product || "").trim();
+  const c = String(customer || "").trim();
+  if (p && c) return `Raise ${kind} of ${p} for ${c} — send the ticket number on WhatsApp.`;
+  if (p)      return `Raise ${kind} of ${p} — send the ticket number on WhatsApp.`;
+  if (c)      return `Raise ${kind} for ${c} — send the ticket number on WhatsApp.`;
+  return `Raise ${kind} ticket — send the ticket number on WhatsApp.`;
+}
+
+/* The popup already holds type, customer and product — read them from there. */
+function ctCustomerName() {
+  const useTally = document.getElementById("ctTallySearch")?.checked;
+  if (useTally) return document.getElementById("ctTallyName")?.value.trim() || "";
+  return ["ctFirstName", "ctMiddleName", "ctLastName"]
+    .map(id => document.getElementById(id)?.value.trim() || "")
+    .filter(Boolean).join(" ");
+}
+
+async function sendBuzz(message, btn) {
   if (btn) { btn.disabled = true; btn.style.opacity = "0.6"; }
   try {
     const res = await authFetch(`${BASE_URL}/service/buzz`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: "Please come to the service desk" })
+      body: JSON.stringify({ message })
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { showToast("❌ " + (data.error || "Buzz failed")); return; }
@@ -2843,6 +2867,21 @@ async function buzzStaff() {
   } finally {
     if (btn) { btn.disabled = false; btn.style.opacity = ""; }
   }
+}
+
+/* Buzz from the Create Ticket popup, using what has been typed there. */
+function buzzFromForm(btn) {
+  const type     = document.getElementById("ctType").value;
+  const customer = ctCustomerName();
+  const product  = document.getElementById("ctProduct").value.trim();
+  return sendBuzz(buzzMessageFor(type, product, customer), btn);
+}
+
+/* Buzz from an open ticket's popup. */
+function buzzTicket(id, btn) {
+  const t = allTickets.find(x => x.id === id);
+  if (!t) return;
+  return sendBuzz(buzzMessageFor(t.type, t.product_name, t.customer_name), btn);
 }
 
 /* ── SERVICE PUSH TOKEN REGISTRATION (fixed) ── */
