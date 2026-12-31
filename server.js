@@ -14,7 +14,7 @@ import {  collection, addDoc, getDocs, Timestamp,
   doc, getDoc, updateDoc, deleteDoc,
   query, where, orderBy, setDoc, getCountFromServer, limit, runTransaction, increment, writeBatch, deleteField
 } from "firebase/firestore";
-import { createHash } from "crypto";
+import { createHash, createHmac } from "crypto";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcrypt";
 import dotenv from "dotenv";
@@ -55,7 +55,15 @@ const OPENWEATHER_API_KEY = process.env.OPENWEATHER_API_KEY || "";
 /* ntfy — a native alarm channel that rings even when staff.html is closed
    or the phone is locked. The topic name is the only secret; keep it random. */
 const NTFY_URL   = (process.env.NTFY_URL || "https://ntfy.sh").replace(/\/+$/, "");
-const NTFY_TOPIC = (process.env.NTFY_TOPIC || "").trim().replace(/[^A-Za-z0-9_-]/g, "");
+const NTFY_ENV_TOPIC = (process.env.NTFY_TOPIC || "").trim().replace(/[^A-Za-z0-9_-]/g, "");
+/* No NTFY_TOPIC in the environment is not an error: derive a stable, secret
+   topic from JWT_SECRET so the alarm works with zero configuration. Anyone
+   without the JWT secret cannot guess the topic. Add NTFY_TOPIC only if you
+   want to control the name. */
+const NTFY_TOPIC = NTFY_ENV_TOPIC || (process.env.JWT_SECRET
+  ? "hariom-" + createHmac("sha256", process.env.JWT_SECRET).update("ntfy-buzz-topic").digest("hex").slice(0, 20)
+  : "");
+const NTFY_TOPIC_SOURCE = NTFY_ENV_TOPIC ? "env" : (NTFY_TOPIC ? "derived" : "none");
 const NTFY_TOKEN = (process.env.NTFY_TOKEN || "").trim();
 const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || "https://hariom-delivery-v2.onrender.com").replace(/\/+$/, "");
 
@@ -11077,6 +11085,12 @@ app.post("/price-guide/bulk", authenticate, authorize(["admin", "accountant"]), 
 app.get("/health", (req, res) => {
   res.setHeader("Content-Type", "text/plain");
   res.status(200).send("OK");
+});
+
+// Public deployment check — says whether the phone-alarm channel is live,
+// without exposing the topic itself.
+app.get("/alarm-status", (req, res) => {
+  res.json({ configured: !!NTFY_TOPIC, source: NTFY_TOPIC_SOURCE });
 });
 
 // ── Server-Sent Events endpoint — pushes refresh signals to browser tabs ──
